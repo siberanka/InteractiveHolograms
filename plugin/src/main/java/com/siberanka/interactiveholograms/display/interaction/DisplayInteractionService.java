@@ -394,6 +394,14 @@ public final class DisplayInteractionService {
             this.rows = rows;
         }
 
+        public double getWidth() {
+            return width;
+        }
+
+        public double getHeight() {
+            return height;
+        }
+
         static HitboxLayout forDisplay(DisplayBase display) {
             double width = display.getSettings().getHitboxWidth();
             double height = display.getSettings().getHitboxHeight();

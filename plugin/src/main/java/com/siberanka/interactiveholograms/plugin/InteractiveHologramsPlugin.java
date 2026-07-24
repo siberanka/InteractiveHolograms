@@ -43,7 +43,14 @@ public class InteractiveHologramsPlugin extends JavaPlugin {
         if (packetRuntime != null) {
             packetRuntime.onEnable();
         }
-        InteractiveHologramsAPI.onEnable();
+        try {
+            InteractiveHologramsAPI.onEnable();
+        } catch (Throwable t) {
+            getLogger().severe("Failed to enable InteractiveHolograms: " + t.getMessage());
+            getLogger().severe("The plugin will now be disabled.");
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
 
         InteractiveHolograms interactiveHolograms = InteractiveHologramsAPI.get();
         interactiveHolograms.getFeatureManager().registerFeature(new DamageDisplayFeature());
@@ -67,9 +74,18 @@ public class InteractiveHologramsPlugin extends JavaPlugin {
             return;
         }
 
-        InteractiveHologramsAPI.onDisable();
-        if (packetRuntime != null) {
-            packetRuntime.onDisable();
+        try {
+            InteractiveHologramsAPI.onDisable();
+        } catch (Throwable t) {
+            getLogger().warning("Error during API disable: " + t.getMessage());
+        } finally {
+            if (packetRuntime != null) {
+                try {
+                    packetRuntime.onDisable();
+                } catch (Throwable t) {
+                    getLogger().warning("Error during PacketRuntime disable: " + t.getMessage());
+                }
+            }
         }
     }
 
