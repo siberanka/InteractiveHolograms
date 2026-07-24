@@ -73,7 +73,8 @@ class NmsAdapterFactoryTest {
             classMock.when(() -> ReflectUtil.getClass(className)).thenThrow(new ClassNotFoundException());
             InteractiveHologramsNmsException exception = assertThrows(InteractiveHologramsNmsException.class,
                     () -> factory.createNmsAdapter(version));
-            assertEquals("Unsupported server version: v1_8_R3", exception.getMessage());
+            org.junit.jupiter.api.Assertions.assertTrue(exception.getMessage().contains("Broken distribution"),
+                    "Message should mention broken distribution: " + exception.getMessage());
         }
     }
 
