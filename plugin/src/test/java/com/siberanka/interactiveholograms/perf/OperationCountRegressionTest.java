@@ -34,7 +34,7 @@ class OperationCountRegressionTest {
 
     @Test
     void testTextDisplayMetricCaching() {
-        TextDisplay display = new TextDisplay("test_hologram", new DecentLocation("world", 0, 64, 0), new DisplaySettings());
+        TextDisplay display = new TextDisplay("test_hologram", new DecentLocation("world", 0, 64, 0, 0f, 0f), new DisplaySettings());
         display.addLine("&eLine 1");
         display.addLine("&aLine 2");
 
@@ -54,7 +54,7 @@ class OperationCountRegressionTest {
     @Test
     void testWorldSpatialIndexQueries() {
         WorldSpatialIndex spatialIndex = new WorldSpatialIndex();
-        TextDisplay display = new TextDisplay("hologram_spawn", new DecentLocation("world", 10, 64, 10), new DisplaySettings());
+        TextDisplay display = new TextDisplay("hologram_spawn", new DecentLocation("world", 10, 64, 10, 0f, 0f), new DisplaySettings());
 
         spatialIndex.addDisplay(display);
 
