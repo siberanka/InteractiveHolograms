@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.shadow)
 }
 
-version = "3.4.1"
+version = "3.4.3"
 description = "A packet-only, interactive hologram engine with safe YAML migration and advanced display controls."
 
 repositories {
@@ -65,7 +65,7 @@ jar {
 }
 
 shadowJar {
-    archiveFileName.set("InteractiveHolograms-${version}.jar")
+    archiveFileName.set("InteractiveHolograms-3.4.3.jar")
 
     relocate "de.tr7zw.changeme.nbtapi", "com.siberanka.interactiveholograms.libs.nbtapi"
     relocate "com.cryptomorin.xseries", "com.siberanka.interactiveholograms.libs.xseries"
@@ -86,3 +86,70 @@ publishing {
 test {
     useJUnitPlatform()
 }
+
+tasks.register("verifyNmsAdaptersInShadowJar") {
+    dependsOn shadowJar
+    doLast {
+        def jarFile = shadowJar.archiveFile.get().asFile
+        if (!jarFile.exists()) {
+            throw new GradleException("ShadowJar file not found: " + jarFile)
+        }
+        def requiredAdapters = [
+            "com/siberanka/interactiveholograms/nms/v1_8_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_8_R2/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_8_R3/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_9_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_9_R2/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_10_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_11_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_12_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_13_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_13_R2/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_14_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_15_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_16_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_16_R2/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_16_R3/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_17_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_18_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_18_R2/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_19_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_19_R2/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_19_R3/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_20_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_20_R2/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_20_R3/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_20_R4/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_21_R1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_21_R2/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_21_R3/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_21_R4/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_21_R5/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_21_R6/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v1_21_R7/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/paper_v1_21_R6/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/paper_v1_21_R7/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v26_1/NmsAdapterImpl.class",
+            "com/siberanka/interactiveholograms/nms/v26_2/NmsAdapterImpl.class"
+        ]
+
+        def zipFile = new java.util.zip.ZipFile(jarFile)
+        def missing = []
+        try {
+            requiredAdapters.each { adapterPath ->
+                if (zipFile.getEntry(adapterPath) == null) {
+                    missing.add(adapterPath)
+                }
+            }
+        } finally {
+            zipFile.close()
+        }
+
+        if (!missing.isEmpty()) {
+            throw new GradleException("Verification failed! The following NMS adapter classes are missing from " + jarFile.name + ": " + missing)
+        }
+        logger.lifecycle("Verification SUCCESS: All " + requiredAdapters.size() + " NMS adapter classes are present in " + jarFile.name)
+    }
+}
+
+check.dependsOn verifyNmsAdaptersInShadowJar
