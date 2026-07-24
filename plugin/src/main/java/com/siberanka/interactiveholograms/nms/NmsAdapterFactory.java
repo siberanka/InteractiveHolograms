@@ -25,7 +25,7 @@ public class NmsAdapterFactory {
         try {
             Class<?> nmsAdapterClass = ReflectUtil.getClass(className);
             if (!NmsAdapter.class.isAssignableFrom(nmsAdapterClass)) {
-                throw new InteractiveHologramsNmsException("NMS adapter class " + className + " does not implement "
+                throw new InteractiveHologramsNmsException("Nms adapter " + className + " does not implement "
                         + NmsAdapter.class.getName());
             }
             Constructor<?> constructor = nmsAdapterClass.getDeclaredConstructor();
