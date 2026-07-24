@@ -12,50 +12,41 @@ import java.util.Objects;
 /**
  * This factory is responsible for creating the {@link NmsAdapter} for the current server version.
  *
- * <p>Create an instance of {@link NmsAdapter} via {@link #createNmsAdapter(Version)} to gain access
- * to all (currently implemented) NMS-related methods.</p>
- *
  * @author d0by
  * @see NmsAdapter
  * @since 2.9.0
  */
 public class NmsAdapterFactory {
 
-    /**
-     * Initialize the {@link NmsAdapter} instance for the current server version.
-     *
-     * @param version The version for which the {@link NmsAdapter} should be created.
-     * @return The {@link NmsAdapter}.
-     * @throws InteractiveHologramsNmsException If the current server version is not supported
-     *                                     or something goes wrong during the initialization of the service.
-     * @since 2.9.0
-     */
     public NmsAdapter createNmsAdapter(Version version) {
         Objects.requireNonNull(version, "version cannot be null");
 
-        String nmsAdapterImplementationClassName = "com.siberanka.interactiveholograms.nms." + version.name() + ".NmsAdapterImpl";
+        String className = "com.siberanka.interactiveholograms.nms." + version.name() + ".NmsAdapterImpl";
         try {
-            Class<?> nmsAdapterImplementationClass = ReflectUtil.getClass(nmsAdapterImplementationClassName);
-            if (!NmsAdapter.class.isAssignableFrom(nmsAdapterImplementationClass)) {
-                throw new InteractiveHologramsNmsException("Nms adapter " + nmsAdapterImplementationClassName + " does not implement "
+            Class<?> nmsAdapterClass = ReflectUtil.getClass(className);
+            if (!NmsAdapter.class.isAssignableFrom(nmsAdapterClass)) {
+                throw new InteractiveHologramsNmsException("NMS adapter class " + className + " does not implement "
                         + NmsAdapter.class.getName());
             }
-            Constructor<?> constructor = nmsAdapterImplementationClass.getDeclaredConstructor();
+            Constructor<?> constructor = nmsAdapterClass.getDeclaredConstructor();
             return (NmsAdapter) constructor.newInstance();
         } catch (InteractiveHologramsNmsException e) {
             throw e;
         } catch (ClassNotFoundException e) {
-            throw new InteractiveHologramsNmsException("Unsupported server version: " + version.name());
+            throw new InteractiveHologramsNmsException(
+                    "Broken distribution: Declared NMS adapter class is missing from plugin jar: " + className + " (version: " + version.name() + ")", e);
+        } catch (LinkageError e) {
+            throw new InteractiveHologramsNmsException(
+                    "Adapter linkage failure: " + className + " exists but failed linkage on server version " + version.name() + ": " + e.getMessage(), e);
         } catch (NoSuchMethodException e) {
-            throw new InteractiveHologramsNmsException("NmsAdapter implementation is missing the default constructor: "
-                    + nmsAdapterImplementationClassName);
+            throw new InteractiveHologramsNmsException(
+                    "NmsAdapter implementation is missing the default constructor: " + className, e);
         } catch (InvocationTargetException | InstantiationException | IllegalAccessException e) {
-            throw new InteractiveHologramsNmsException("Failed to construct a new instance of NmsAdapter implementation: "
-                    + nmsAdapterImplementationClassName, e);
+            throw new InteractiveHologramsNmsException(
+                    "Failed to construct a new instance of NmsAdapter implementation: " + className, e);
         } catch (Exception e) {
-            throw new InteractiveHologramsNmsException("Unknown error occurred while initializing NmsAdapter implementation: "
-                    + nmsAdapterImplementationClassName, e);
+            throw new InteractiveHologramsNmsException(
+                    "Unknown error occurred while initializing NmsAdapter implementation: " + className, e);
         }
     }
-
 }
