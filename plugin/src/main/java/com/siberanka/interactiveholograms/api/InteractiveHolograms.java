@@ -125,29 +125,49 @@ public final class InteractiveHolograms {
 
     void disable() {
         if (plugin instanceof com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin) {
-            com.siberanka.interactiveholograms.packet.PacketRuntime runtime =
-                    ((com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin) plugin).getPacketRuntime();
-            if (runtime != null && runtime.getBackend() != null && this.packetInteractionListener != null) {
-                runtime.getBackend().unregisterListener(this.packetInteractionListener);
-                this.packetInteractionListener = null;
+            try {
+                com.siberanka.interactiveholograms.packet.PacketRuntime runtime =
+                        ((com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin) plugin).getPacketRuntime();
+                if (runtime != null && runtime.getBackend() != null && this.packetInteractionListener != null) {
+                    runtime.getBackend().unregisterListener(this.packetInteractionListener);
+                    this.packetInteractionListener = null;
+                }
+            } catch (Throwable t) {
+                Log.warn("Error unregistering packetInteractionListener: " + t.getMessage());
             }
         }
 
         if (this.displayModule != null) {
-            this.displayModule.shutdown();
+            try { this.displayModule.shutdown(); } catch (Throwable t) { Log.warn("Error shutting down displayModule: " + t.getMessage()); }
         }
-        this.nmsPacketListenerService.shutdown();
-        this.featureManager.destroy();
-        this.hologramManager.destroy();
-        this.animationManager.destroy();
-        this.ticker.destroy();
-
-        for (Hologram hologram : Hologram.getCachedHolograms()) {
-            hologram.destroy();
+        if (this.nmsPacketListenerService != null) {
+            try { this.nmsPacketListenerService.shutdown(); } catch (Throwable t) { Log.warn("Error shutting down nmsPacketListenerService: " + t.getMessage()); }
+        }
+        if (this.featureManager != null) {
+            try { this.featureManager.destroy(); } catch (Throwable t) { Log.warn("Error destroying featureManager: " + t.getMessage()); }
+        }
+        if (this.hologramManager != null) {
+            try { this.hologramManager.destroy(); } catch (Throwable t) { Log.warn("Error destroying hologramManager: " + t.getMessage()); }
+        }
+        if (this.animationManager != null) {
+            try { this.animationManager.destroy(); } catch (Throwable t) { Log.warn("Error destroying animationManager: " + t.getMessage()); }
+        }
+        if (this.ticker != null) {
+            try { this.ticker.destroy(); } catch (Throwable t) { Log.warn("Error destroying ticker: " + t.getMessage()); }
         }
 
-        this.integrationAvailabilityService.shutdown();
-        BungeeUtils.destroy();
+        try {
+            for (Hologram hologram : Hologram.getCachedHolograms()) {
+                hologram.destroy();
+            }
+        } catch (Throwable t) {
+            Log.warn("Error destroying cached holograms: " + t.getMessage());
+        }
+
+        if (this.integrationAvailabilityService != null) {
+            try { this.integrationAvailabilityService.shutdown(); } catch (Throwable t) { Log.warn("Error shutting down integrationAvailabilityService: " + t.getMessage()); }
+        }
+        try { BungeeUtils.destroy(); } catch (Throwable t) { Log.warn("Error destroying BungeeUtils: " + t.getMessage()); }
     }
 
     /**
@@ -159,11 +179,15 @@ public final class InteractiveHolograms {
         Settings.reload();
         Lang.reload();
 
-        this.animationManager.reload();
-        this.featureManager.reload();
+        if (this.animationManager != null) {
+            this.animationManager.reload();
+        }
+        if (this.featureManager != null) {
+            this.featureManager.reload();
+        }
         if (this.displayModule != null) {
             this.displayModule.reload();
-        } else {
+        } else if (this.hologramManager != null) {
             this.hologramManager.reload();
         }
 
@@ -174,14 +198,13 @@ public final class InteractiveHolograms {
         try {
             nmsAdapter = new NmsAdapterFactory().createNmsAdapter(Version.CURRENT);
             Log.info("Initialized NMS adapter for %s (%s).", Version.CURRENT.name(), Version.CURRENT_MINECRAFT_VERSION);
-            return;
         } catch (InteractiveHologramsNmsException e) {
             Log.error("Error loading an NMS adapter for " + Version.CURRENT + ": " + e.getMessage(), e);
+            throw e;
         } catch (Exception e) {
             Log.error("Unknown error loading an NMS adapter for " + Version.CURRENT, e);
+            throw new InteractiveHologramsNmsException("Failed to initialize NMS adapter", e);
         }
-        Log.error("The plugin will now be disabled.");
-        Bukkit.getPluginManager().disablePlugin(plugin);
     }
 
     @Contract(pure = true)

@@ -47,23 +47,30 @@ public final class InteractiveHologramsAPI {
             return;
         }
         enabled = true;
-        implementation.enable();
+        try {
+            implementation.enable();
+            enabled = true;
+        } catch (Throwable t) {
+            enabled = false;
+            try {
+                implementation.disable();
+            } catch (Throwable ignored) {
+            }
+            implementation = null;
+            throw t;
+        }
     }
 
-    /**
-     * <b>This is an internal method. Do not use it.</b>
-     * <p>
-     * Disable InteractiveHologramsAPI. This method will be called by InteractiveHolograms
-     * plugin when it is being disabled.
-     */
     @ApiStatus.Internal
     public static void onDisable() {
-        if (implementation == null) {
-            return;
-        }
-        implementation.disable();
-        implementation = null;
         enabled = false;
+        if (implementation != null) {
+            try {
+                implementation.disable();
+            } finally {
+                implementation = null;
+            }
+        }
     }
 
     /**
