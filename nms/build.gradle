@@ -8,14 +8,18 @@ subprojects {
 }
 
 dependencies {
-    childProjects.values().collect { child ->
-        implementation files("$rootDir/nms/${child.project.name}/build/libs/${child.project.name}.jar")
+    childProjects.values().each { child ->
+        implementation fileTree(dir: "$rootDir/nms/${child.project.name}/build/libs", include: "*.jar", exclude: "*-dev.jar")
     }
 }
 
 compileJava {
     dependsOn childProjects.values().collect { child ->
-        child.tasks.named("jar")
+        if (child.tasks.findByName("reobfJar")) {
+            child.tasks.named("reobfJar")
+        } else {
+            child.tasks.named("jar")
+        }
     }
 }
 
