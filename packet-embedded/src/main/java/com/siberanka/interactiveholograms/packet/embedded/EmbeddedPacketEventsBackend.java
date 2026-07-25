@@ -41,11 +41,13 @@ import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class EmbeddedPacketEventsBackend implements PacketTransport {
 
     private final Plugin plugin;
-    private final List<InteractionPacketHandler> handlers = new ArrayList<>();
+    private final List<InteractionPacketHandler> handlers = new CopyOnWriteArrayList<>();
     private PacketListenerAbstract listener;
     private boolean initialized = false;
 
@@ -113,12 +115,10 @@ public class EmbeddedPacketEventsBackend implements PacketTransport {
                     boolean sneaking = wrapper.isSneaking().orElse(false);
 
                     InteractionEvent interactionEvent = new InteractionEvent(player, entityId, clickType, hand, sneaking);
-                    synchronized (handlers) {
-                        for (InteractionPacketHandler handler : handlers) {
-                            if (handler.onInteraction(interactionEvent)) {
-                                event.setCancelled(true);
-                                break;
-                            }
+                    for (InteractionPacketHandler handler : handlers) {
+                        if (handler.onInteraction(interactionEvent)) {
+                            event.setCancelled(true);
+                            break;
                         }
                     }
                 }
@@ -151,9 +151,7 @@ public class EmbeddedPacketEventsBackend implements PacketTransport {
             }
             initialized = false;
         }
-        synchronized (handlers) {
-            handlers.clear();
-        }
+        handlers.clear();
     }
 
     @Override
@@ -163,16 +161,12 @@ public class EmbeddedPacketEventsBackend implements PacketTransport {
 
     @Override
     public void registerInteractionHandler(InteractionPacketHandler handler) {
-        synchronized (handlers) {
-            handlers.add(handler);
-        }
+        handlers.add(handler);
     }
 
     @Override
     public void unregisterInteractionHandler(InteractionPacketHandler handler) {
-        synchronized (handlers) {
-            handlers.remove(handler);
-        }
+        handlers.remove(handler);
     }
 
     @Override
@@ -259,8 +253,12 @@ public class EmbeddedPacketEventsBackend implements PacketTransport {
                     EntityMetadataCommand c = (EntityMetadataCommand) cmd;
                     List<EntityData<?>> dataList = new ArrayList<>();
                     for (LogicalMetadataEntry entry : c.getEntries()) {
-                        EntityDataType<?> dataType = mapMetadataType(entry.getType());
-                        dataList.add(new EntityData(entry.getIndex(), (EntityDataType<Object>) dataType, entry.getValue()));
+                        EntityDataType<?> dataType = mapMetadataType(entry.getType(), entry.getValue());
+                        Object val = entry.getValue();
+                        if (entry.getType() == LogicalMetadataType.COMPONENT && val instanceof Optional) {
+                            val = ((Optional<?>) val).orElse(null);
+                        }
+                        dataList.add(new EntityData(entry.getIndex(), (EntityDataType<Object>) dataType, val));
                     }
                     return new WrapperPlayServerEntityMetadata(c.getEntityId(), dataList);
                 }
@@ -297,13 +295,14 @@ public class EmbeddedPacketEventsBackend implements PacketTransport {
             }
         }
 
-        private EntityDataType<?> mapMetadataType(LogicalMetadataType type) {
+        private EntityDataType<?> mapMetadataType(LogicalMetadataType type, Object value) {
             switch (type) {
                 case BYTE: return EntityDataTypes.BYTE;
                 case VAR_INT: return EntityDataTypes.INT;
                 case FLOAT: return EntityDataTypes.FLOAT;
                 case STRING: return EntityDataTypes.STRING;
-                case COMPONENT: return EntityDataTypes.OPTIONAL_ADV_COMPONENT;
+                case COMPONENT:
+                    return (value instanceof Optional) ? EntityDataTypes.OPTIONAL_ADV_COMPONENT : EntityDataTypes.ADV_COMPONENT;
                 case BOOLEAN: return EntityDataTypes.BOOLEAN;
                 case ROTATION: return EntityDataTypes.ROTATION;
                 case VECTOR3F: return EntityDataTypes.VECTOR3F;
