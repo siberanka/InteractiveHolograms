@@ -2,15 +2,15 @@
 
 This major architecture update migrates InteractiveHolograms to a **PacketEvents-Only** packet construction and interaction listening engine, completely eliminating direct NMS outbound packet sending (`connection.send`) and ProtocolLib dependencies for Minecraft 1.21.x – 26.x.
 
-### Highlights
-- **100% PacketEvents Outbound Rendering**: TextDisplay, ItemDisplay, BlockDisplay, and Interaction entities are now constructed and sent exclusively via PacketEvents API wrappers (external or embedded relocated fallback).
-- **Modular SPI & Classloader Isolation**: Created `:packet-spi` for neutral entity commands, `:packet-external` for unrelocated external PacketEvents API calls, and `:packet-embedded` for isolated pre-shaded embedded PacketEvents (`com.siberanka.interactiveholograms.embedded.packetevents`).
-- **Zero ProtocolLib Dependency**: Completely removed ProtocolLib imports, API calls, hooks, and listeners from InteractiveHolograms source and descriptor files. Note that if ProtocolLib is installed on the server, its global Netty pipeline injector may still intercept outbound channel traffic from any plugin.
-- **Single Inbound PacketEvents Interaction Listener**: Removed legacy per-player NMS channel injectors for supported versions. Inbound clicks (LEFT, RIGHT, SHIFT_LEFT, SHIFT_RIGHT, ATTACK, INTERACT, INTERACT_AT) are handled by a single PacketEvents listener reading sneaking state directly from packet payloads.
-- **Fail-Closed Strategy**: If an incompatible/outdated external PacketEvents plugin is detected, InteractiveHolograms fails closed safely rather than initializing a duplicate embedded injector alongside the active external plugin.
-- **Silent Synthetic Packet Policy**: Outbound display entity packets use `sendPacketSilently` to minimize event loop listener overhead.
+### Highlights & Compatibility Fixes
+- **External PacketEvents Compatibility Fix**: Replaced naive boolean compatibility checks with a capability-based probe engine (`ExternalPacketEventsProbe`).
+- **Dev & Snapshot Build Support**: Development builds (`2.13.0-SNAPSHOT`, `2.13.0-dev`, `git-abcdef`, timestamped snapshots) and future PacketEvents 2.x builds are accepted automatically as long as required wrapper/event capabilities pass.
+- **Lifecycle & Deferred Core Enable**: If an external PacketEvents plugin is installed but still loading/enabling during `onLoad()`, `PacketRuntime` enters `WAITING_FOR_EXTERNAL_ENABLE` mode (suppressing embedded fallback) and listens for `PluginEnableEvent` to enable core hologram rendering as soon as PacketEvents is ready.
+- **Unrelocated Class Leak Prevention**: Configured `:packet-embedded` to export `embeddedShadow` variant, preventing unrelocated `com.github.retrooper.packetevents` classes from leaking into the main shaded artifact.
+- **Graduated Diagnostics**: Replaced generic `"Incompatible external PacketEvents"` error messages with precise diagnostic logs detailing class origin, classloader identity, and exact missing capabilities.
+- **Gradle Verification Suite**: Added `verifyNoUnrelocatedPacketEventsClasses`, `verifyEmbeddedPacketEventsPresent`, and `verifyPacketEventsBackends` static tasks to ensure artifact integrity.
 
 ### Artifact Integrity
-- **Gradle Build & Verification**: Passed `./gradlew clean test shadowJar verifyNmsAdaptersInShadowJar verifyPacketEventsBackends --no-build-cache`
-- **Artifact**: `InteractiveHolograms-3.4.4.jar` (9,381,101 bytes)
-- **SHA-256**: `40D5CDE05D868FF2020A196C791F48ABCC85FB7DB55E0F86DE5C25F3A7051291`
+- **Gradle Build & Verification**: Passed `./gradlew clean test check shadowJar verifyNmsAdaptersInShadowJar verifyPacketEventsBackends verifyNoUnrelocatedPacketEventsClasses --no-build-cache`
+- **Artifact**: `InteractiveHolograms-3.4.4.jar` (9,480,211 bytes)
+- **SHA-256**: `B4D58EDDF91648AA8B8E23FA70D0A634EA12FAD9DCA2770D89580ECB805F8832`
