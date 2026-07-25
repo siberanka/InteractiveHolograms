@@ -1,16 +1,16 @@
-# InteractiveHolograms 3.4.3 Release Notes
+# InteractiveHolograms 3.4.4 Release Notes (Pre-release)
 
-This patch release fixes a production error chain on **Leaf 1.21.11** involving missing NMS adapter artifacts, partial startup NPEs, and PacketEvents Netty handler classloader leaks.
+This major architecture update migrates InteractiveHolograms to a **PacketEvents-Only** packet construction and interaction listening engine, completely eliminating direct NMS outbound packet sending (`connection.send`) and ProtocolLib dependencies for Minecraft 1.21.x – 26.x.
 
-### Fixed Issues
-- **Leaf 1.21.11 NMS Adapter Packaging**: Replaced string-based file dependencies in `nms/build.gradle` with Gradle reobfJar task dependencies, ensuring `paper_v1_21_R7/NmsAdapterImpl.class` and all 36 declared NMS adapter classes are packaged into the final shaded jar.
-- **ShadowJar Verification Task**: Added `verifyNmsAdaptersInShadowJar` Gradle task that inspects the final shadowJar and fails the build if any declared NMS adapter class is missing.
-- **NMS Factory Diagnostic Error Messages**: Updated `NmsAdapterFactory` to distinguish between missing adapter classes (`ClassNotFoundException`) and server linkage failures (`LinkageError`).
-- **Transactional Plugin Enable Lifecycle**: `initializeNmsAdapter()` throws an exception on failure instead of calling `disablePlugin()` directly. `InteractiveHologramsAPI` marks `enabled = true` ONLY after full successful initialization.
-- **Null-Safe Partial Initialization Teardown**: `InteractiveHolograms.disable()` checks for null references and handles individual subsystem teardowns safely without NPEs when initialization fails halfway.
-- **PacketEvents Netty Handler Leak Prevention**: Updated `InteractiveHologramsPlugin.onDisable()` with a `finally` block to ALWAYS execute `packetRuntime.onDisable()`, guaranteeing embedded PacketEvents Netty channel handlers are uninstalled so no `zip file closed` errors occur on player joins.
+### Highlights
+- **100% PacketEvents Outbound Rendering**: TextDisplay, ItemDisplay, BlockDisplay, and Interaction entities are now constructed and sent exclusively via PacketEvents API wrappers (external or embedded relocated fallback).
+- **Modular SPI & Classloader Isolation**: Created `:packet-spi` for neutral entity commands, `:packet-external` for unrelocated external PacketEvents API calls, and `:packet-embedded` for isolated pre-shaded embedded PacketEvents (`com.siberanka.interactiveholograms.embedded.packetevents`).
+- **Zero ProtocolLib Dependency**: Completely removed ProtocolLib imports, API calls, hooks, and listeners from InteractiveHolograms source and descriptor files. Note that if ProtocolLib is installed on the server, its global Netty pipeline injector may still intercept outbound channel traffic from any plugin.
+- **Single Inbound PacketEvents Interaction Listener**: Removed legacy per-player NMS channel injectors for supported versions. Inbound clicks (LEFT, RIGHT, SHIFT_LEFT, SHIFT_RIGHT, ATTACK, INTERACT, INTERACT_AT) are handled by a single PacketEvents listener reading sneaking state directly from packet payloads.
+- **Fail-Closed Strategy**: If an incompatible/outdated external PacketEvents plugin is detected, InteractiveHolograms fails closed safely rather than initializing a duplicate embedded injector alongside the active external plugin.
+- **Silent Synthetic Packet Policy**: Outbound display entity packets use `sendPacketSilently` to minimize event loop listener overhead.
 
-### Verification & Artifact Integrity
-- **Gradle Build & Tests**: Passed `./gradlew clean test check shadowJar verifyNmsAdaptersInShadowJar --no-build-cache`
-- **Artifact**: `InteractiveHolograms-3.4.3.jar` (9,448,595 bytes)
-- **SHA-256**: `63F59BDF4D1091B625065A02AB61F6DFB0D17042A7FC2C8BF829D53E2B331274`
+### Artifact Integrity
+- **Gradle Build & Verification**: Passed `./gradlew clean test shadowJar verifyNmsAdaptersInShadowJar verifyPacketEventsBackends --no-build-cache`
+- **Artifact**: `InteractiveHolograms-3.4.4.jar` (9,381,101 bytes)
+- **SHA-256**: `40D5CDE05D868FF2020A196C791F48ABCC85FB7DB55E0F86DE5C25F3A7051291`
