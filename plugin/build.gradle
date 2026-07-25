@@ -23,7 +23,7 @@ dependencies {
     implementation project(":platform-api")
     implementation project(":packet-spi")
     implementation project(":packet-external")
-    implementation project(":packet-embedded")
+    implementation project(path: ":packet-embedded", configuration: "embeddedShadow")
     implementation project(":nms")
     implementation project(":nms:nms-common")
 
@@ -73,6 +73,9 @@ shadowJar {
     relocate "de.tr7zw.changeme.nbtapi", "com.siberanka.interactiveholograms.libs.nbtapi"
     relocate "com.cryptomorin.xseries", "com.siberanka.interactiveholograms.libs.xseries"
     relocate "net.kyori", "com.siberanka.interactiveholograms.libs.adventure"
+
+    exclude "com/github/retrooper/packetevents/**"
+    exclude "io/github/retrooper/packetevents/**"
 }
 
 publishing {
@@ -185,6 +188,32 @@ tasks.register("verifyPacketEventsBackends") {
     }
 }
 
+tasks.register("verifyNoUnrelocatedPacketEventsClasses") {
+    dependsOn shadowJar
+    doLast {
+        def jarFile = shadowJar.archiveFile.get().asFile
+        def zipFile = new java.util.zip.ZipFile(jarFile)
+        def forbidden = []
+        try {
+            def entries = zipFile.entries()
+            while (entries.hasMoreElements()) {
+                def entry = entries.nextElement()
+                def name = entry.name
+                if ((name.startsWith("com/github/retrooper/packetevents/") || name.startsWith("io/github/retrooper/packetevents/")) && name.endsWith(".class")) {
+                    forbidden.add(name)
+                }
+            }
+        } finally {
+            zipFile.close()
+        }
+
+        if (!forbidden.isEmpty()) {
+            throw new GradleException("Verification FAILED! Unrelocated PacketEvents class files found in final jar: " + forbidden)
+        }
+        logger.lifecycle("Verification SUCCESS: No unrelocated PacketEvents classes present in final jar.")
+    }
+}
+
 check.dependsOn verifyNmsAdaptersInShadowJar
 check.dependsOn verifyPacketEventsBackends
-
+check.dependsOn verifyNoUnrelocatedPacketEventsClasses
