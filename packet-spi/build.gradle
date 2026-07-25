@@ -1,0 +1,5 @@
+dependencies {
+    compileOnly(libs.spigot)
+    compileOnly(libs.adventure.minimessage)
+    compileOnly(libs.adventure.legacy.serializer)
+}
