@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 class PacketRuntimeTest {
 
     @Test
-    void initializesBackendForPlugin() {
+    void initializesTransportForPlugin() {
         Plugin plugin = mock(Plugin.class);
         when(plugin.getLogger()).thenReturn(java.util.logging.Logger.getGlobal());
 
@@ -18,7 +18,7 @@ class PacketRuntimeTest {
         runtime.onLoad();
         runtime.onEnable();
 
-        assertNotNull(runtime.getBackend());
+        assertNotNull(runtime.getTransport());
 
         runtime.onDisable();
     }

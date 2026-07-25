@@ -91,9 +91,11 @@ public final class InteractiveHolograms {
             if (plugin instanceof com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin) {
                 com.siberanka.interactiveholograms.packet.PacketRuntime runtime =
                         ((com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin) plugin).getPacketRuntime();
-                if (runtime != null && runtime.getBackend() != null) {
-                    this.packetInteractionListener = new com.siberanka.interactiveholograms.packet.PacketInteractionListener(this.displayModule.getInteractionService());
-                    runtime.getBackend().registerListener(this.packetInteractionListener);
+                if (runtime != null && runtime.getTransport() != null) {
+                    com.siberanka.interactiveholograms.packet.PacketInteractionListener listener =
+                        new com.siberanka.interactiveholograms.packet.PacketInteractionListener(plugin, this.displayModule.getInteractionService(), hologramManager);
+                    this.packetInteractionListener = listener;
+                    runtime.getTransport().registerInteractionHandler(listener);
                 }
             }
         } else {
@@ -128,8 +130,8 @@ public final class InteractiveHolograms {
             try {
                 com.siberanka.interactiveholograms.packet.PacketRuntime runtime =
                         ((com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin) plugin).getPacketRuntime();
-                if (runtime != null && runtime.getBackend() != null && this.packetInteractionListener != null) {
-                    runtime.getBackend().unregisterListener(this.packetInteractionListener);
+                if (runtime != null && runtime.getTransport() != null && this.packetInteractionListener != null) {
+                    runtime.getTransport().unregisterInteractionHandler((com.siberanka.interactiveholograms.packet.spi.interaction.InteractionPacketHandler) this.packetInteractionListener);
                     this.packetInteractionListener = null;
                 }
             } catch (Throwable t) {

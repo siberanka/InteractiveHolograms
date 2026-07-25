@@ -4,7 +4,8 @@ public enum PacketRuntimeState {
     NEW,
     EXTERNAL_SELECTED,
     EMBEDDED_LOADED,
-    INITIALIZED,
+    RUNNING,
     FAILED,
+    FAILED_INCOMPATIBLE_EXTERNAL,
     TERMINATED
 }

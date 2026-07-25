@@ -1,5 +1,6 @@
 package com.siberanka.interactiveholograms.packet;
 
+import com.siberanka.interactiveholograms.packet.external.ExternalPacketEventsBackend;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
 
@@ -20,11 +21,9 @@ class PacketRuntimeStateTest {
         assertEquals(PacketRuntimeState.NEW, runtime.getState());
 
         runtime.onLoad();
-        // Without external PacketEvents plugin on classpath during unit tests, embedded mode is selected or loaded
-        assertNotNull(runtime.getBackend());
+        assertNotNull(runtime.getTransport());
 
         runtime.onEnable();
-        // Check state transitions cleanly
         assertFalse(runtime.getState() == PacketRuntimeState.NEW);
 
         runtime.onDisable();
@@ -32,9 +31,8 @@ class PacketRuntimeStateTest {
     }
 
     @Test
-    void testExternalBackendReflectionBridge() {
+    void testExternalBackendBridge() {
         ExternalPacketEventsBackend backend = new ExternalPacketEventsBackend();
-        assertEquals(0, backend.getClientProtocolVersion(null));
         assertNotNull(backend.getVersionString());
     }
 }

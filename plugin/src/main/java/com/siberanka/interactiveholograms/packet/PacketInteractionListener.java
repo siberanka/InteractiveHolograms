@@ -1,54 +1,57 @@
 package com.siberanka.interactiveholograms.packet;
 
-import com.github.retrooper.packetevents.event.PacketListenerAbstract;
-import com.github.retrooper.packetevents.event.PacketListenerPriority;
-import com.github.retrooper.packetevents.event.PacketReceiveEvent;
-import com.github.retrooper.packetevents.protocol.packettype.PacketType;
-import com.github.retrooper.packetevents.protocol.player.InteractionHand;
-import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.siberanka.interactiveholograms.api.actions.ClickType;
+import com.siberanka.interactiveholograms.api.holograms.HologramManager;
 import com.siberanka.interactiveholograms.display.interaction.DisplayInteractionService;
+import com.siberanka.interactiveholograms.packet.spi.interaction.InteractionEvent;
+import com.siberanka.interactiveholograms.packet.spi.interaction.InteractionPacketHandler;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 
-public class PacketInteractionListener extends PacketListenerAbstract {
+public class PacketInteractionListener implements InteractionPacketHandler {
 
+    private final Plugin plugin;
     private final DisplayInteractionService interactionService;
+    private final HologramManager hologramManager;
 
-    public PacketInteractionListener(DisplayInteractionService interactionService) {
-        super(PacketListenerPriority.HIGH);
+    public PacketInteractionListener(Plugin plugin, DisplayInteractionService interactionService, HologramManager hologramManager) {
+        this.plugin = plugin;
         this.interactionService = interactionService;
+        this.hologramManager = hologramManager;
     }
 
     @Override
-    public void onPacketReceive(PacketReceiveEvent event) {
-        if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
-            try {
-                WrapperPlayClientInteractEntity wrapper = new WrapperPlayClientInteractEntity(event);
-                if (wrapper.getHand() == InteractionHand.OFF_HAND) {
-                    return;
-                }
-                int entityId = wrapper.getEntityId();
-                Object playerObj = event.getPlayer();
-                if (playerObj instanceof Player) {
-                    Player player = (Player) playerObj;
-                    ClickType clickType = mapInteractAction(wrapper.getAction(), player.isSneaking());
-                    if (clickType != null && interactionService != null) {
-                        boolean handled = interactionService.acceptClick(player, entityId, clickType);
-                        if (handled) {
-                            event.setCancelled(true);
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
+    public boolean onInteraction(InteractionEvent event) {
+        if (event.getHand() == InteractionEvent.Hand.OFF_HAND) {
+            return false;
         }
+
+        Player player = event.getPlayer();
+        if (player == null) return false;
+
+        int entityId = event.getEntityId();
+        boolean sneaking = event.isSneaking();
+        ClickType clickType = mapClickType(event.getClickType(), sneaking);
+
+        if (clickType == null) return false;
+
+        if (interactionService != null && interactionService.acceptClick(player, entityId, clickType)) {
+            return true;
+        }
+
+        if (hologramManager != null && hologramManager.hasEntity(player, entityId)) {
+            Bukkit.getScheduler().runTask(plugin, () -> hologramManager.onClick(player, entityId, clickType));
+            return true;
+        }
+
+        return false;
     }
 
-    private ClickType mapInteractAction(WrapperPlayClientInteractEntity.InteractAction action, boolean sneaking) {
-        if (action == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+    private ClickType mapClickType(InteractionEvent.ClickType clickType, boolean sneaking) {
+        if (clickType == InteractionEvent.ClickType.ATTACK) {
             return sneaking ? ClickType.SHIFT_LEFT : ClickType.LEFT;
-        } else if (action == WrapperPlayClientInteractEntity.InteractAction.INTERACT ||
-                   action == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
+        } else if (clickType == InteractionEvent.ClickType.INTERACT || clickType == InteractionEvent.ClickType.INTERACT_AT) {
             return sneaking ? ClickType.SHIFT_RIGHT : ClickType.RIGHT;
         }
         return null;
