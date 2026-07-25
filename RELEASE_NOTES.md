@@ -1,16 +1,23 @@
 # InteractiveHolograms 3.4.4 Release Notes (Pre-release)
 
-This major architecture update migrates InteractiveHolograms to a **PacketEvents-Only** packet construction and interaction listening engine, completely eliminating direct NMS outbound packet sending (`connection.send`) and ProtocolLib dependencies for Minecraft 1.21.x – 26.x.
+This update resolves the `IllegalAccessException` probe error on servers running external development builds of PacketEvents 2.x (e.g. `2.12.3+7c4dd0b03-SNAPSHOT`).
 
-### Highlights & Compatibility Fixes
-- **External PacketEvents Compatibility Fix**: Replaced naive boolean compatibility checks with a capability-based probe engine (`ExternalPacketEventsProbe`).
-- **Dev & Snapshot Build Support**: Development builds (`2.13.0-SNAPSHOT`, `2.13.0-dev`, `git-abcdef`, timestamped snapshots) and future PacketEvents 2.x builds are accepted automatically as long as required wrapper/event capabilities pass.
-- **Lifecycle & Deferred Core Enable**: If an external PacketEvents plugin is installed but still loading/enabling during `onLoad()`, `PacketRuntime` enters `WAITING_FOR_EXTERNAL_ENABLE` mode (suppressing embedded fallback) and listens for `PluginEnableEvent` to enable core hologram rendering as soon as PacketEvents is ready.
-- **Unrelocated Class Leak Prevention**: Configured `:packet-embedded` to export `embeddedShadow` variant, preventing unrelocated `com.github.retrooper.packetevents` classes from leaking into the main shaded artifact.
-- **Graduated Diagnostics**: Replaced generic `"Incompatible external PacketEvents"` error messages with precise diagnostic logs detailing class origin, classloader identity, and exact missing capabilities.
-- **Gradle Verification Suite**: Added `verifyNoUnrelocatedPacketEventsClasses`, `verifyEmbeddedPacketEventsPresent`, and `verifyPacketEventsBackends` static tasks to ensure artifact integrity.
+### Key Fixes & Enhancements
 
-### Artifact Integrity
-- **Gradle Build & Verification**: Passed `./gradlew clean test check shadowJar verifyNmsAdaptersInShadowJar verifyPacketEventsBackends verifyNoUnrelocatedPacketEventsClasses --no-build-cache`
-- **Artifact**: `InteractiveHolograms-3.4.4.jar` (9,480,211 bytes)
-- **SHA-256**: `B4D58EDDF91648AA8B8E23FA70D0A634EA12FAD9DCA2770D89580ECB805F8832`
+1. **Public Interface Probe Reflection**:
+   - Resolved probe failure where `ExternalPacketEventsProbe` attempted reflection against `api.getClass()` (`SpigotPacketEventsBuilder$1`, a package-private anonymous implementation class), triggering `IllegalAccessException`.
+   - Method lookup is now performed against the public interface `com.github.retrooper.packetevents.PacketEventsAPI.class`, ensuring seamless cross-package reflective invocation across all classloaders without using `setAccessible(true)` hacks.
+2. **Direct Typed Probe**:
+   - Exposed `ExternalPacketEventsBackend.checkCapabilities()` in `:packet-external` for direct typed checking of API loaded, initialized, and manager states without reflection.
+3. **Probe Access Error Classification**:
+   - Differentiated reflection probe access errors (`PROBE_INTERNAL_FAILURE`) from real binary incompatibilities (`BINARY_INCOMPATIBLE`).
+   - Unwrapped `InvocationTargetException` to inspect `getCause()` for `LinkageError` vs. transient startup state.
+4. **Interaction Listener Thread Safety & Parity**:
+   - Switched interaction listener handler list to `CopyOnWriteArrayList`, eliminating handler locks during event dispatch callbacks.
+   - Enhanced metadata component type mapping (`ADV_COMPONENT` vs. `OPTIONAL_ADV_COMPONENT`) for TextDisplay components.
+
+### Artifact Verification
+- **Gradle Verification Suite**: Passed `./gradlew clean test check shadowJar verifyNmsAdaptersInShadowJar verifyPacketEventsBackends verifyNoUnrelocatedPacketEventsClasses --no-build-cache`
+- **Unit Tests**: Passed **580 unit tests** (including new `AnonymousClassAccessReflectionTest`).
+- **Artifact**: `InteractiveHolograms-3.4.4.jar` (9,481,233 bytes)
+- **SHA-256**: `B15EA028D72C206B2B12C4AD46D5831BF48B0692B906282AF826F40636E0B3FE`
