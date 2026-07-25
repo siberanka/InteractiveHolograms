@@ -12,12 +12,16 @@ import com.siberanka.interactiveholograms.plugin.commands.HologramsCommand;
 import com.siberanka.interactiveholograms.plugin.features.DamageDisplayFeature;
 import com.siberanka.interactiveholograms.plugin.features.HealingDisplayFeature;
 import org.bukkit.Bukkit;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public class InteractiveHologramsPlugin extends JavaPlugin {
+public class InteractiveHologramsPlugin extends JavaPlugin implements Listener {
 
     private PacketRuntime packetRuntime;
     private boolean unsupportedServerVersion = false;
+    private boolean coreEnabled = false;
 
     @Override
     public void onLoad() {
@@ -43,29 +47,57 @@ public class InteractiveHologramsPlugin extends JavaPlugin {
         if (packetRuntime != null) {
             packetRuntime.onEnable();
         }
+
+        if (packetRuntime != null && packetRuntime.isRunning()) {
+            completeCoreEnable();
+        } else if (packetRuntime != null && packetRuntime.isWaiting()) {
+            getLogger().info("External PacketEvents plugin is not fully enabled yet. Registering PluginEnableEvent listener to defer core enable.");
+            getServer().getPluginManager().registerEvents(this, this);
+        } else {
+            getLogger().severe("PacketRuntime failed to initialize or start. Plugin will be disabled.");
+            Bukkit.getPluginManager().disablePlugin(this);
+        }
+    }
+
+    @EventHandler
+    public void onPluginEnable(PluginEnableEvent event) {
+        if (coreEnabled) {
+            return;
+        }
+        if (packetRuntime != null && packetRuntime.tryEnableExternalFromPluginEnableEvent(event.getPlugin().getName())) {
+            getLogger().info("External PacketEvents plugin (" + event.getPlugin().getName() + ") enabled. Completing InteractiveHolograms core startup.");
+            completeCoreEnable();
+        }
+    }
+
+    private synchronized void completeCoreEnable() {
+        if (coreEnabled) {
+            return;
+        }
         try {
             InteractiveHologramsAPI.onEnable();
+
+            InteractiveHolograms interactiveHolograms = InteractiveHologramsAPI.get();
+            interactiveHolograms.getFeatureManager().registerFeature(new DamageDisplayFeature());
+            interactiveHolograms.getFeatureManager().registerFeature(new HealingDisplayFeature());
+
+            CommandManager commandManager = interactiveHolograms.getCommandManager();
+            DisplayModule displayModule = interactiveHolograms.getDisplayModule();
+            DecentCommand mainCommand = new HologramsCommand(
+                    displayModule == null ? null : displayModule.getDisplaysCommand(),
+                    displayModule == null ? null : displayModule.getHologramImportService());
+            commandManager.setMainCommand(mainCommand);
+            commandManager.registerCommand(mainCommand);
+
+            // Enable NBT API to avoid lag spikes when parsing NBT for the first time.
+            NbtApiHook.initialize();
+
+            coreEnabled = true;
         } catch (Throwable t) {
             getLogger().severe("Failed to enable InteractiveHolograms: " + t.getMessage());
             getLogger().severe("The plugin will now be disabled.");
             Bukkit.getPluginManager().disablePlugin(this);
-            return;
         }
-
-        InteractiveHolograms interactiveHolograms = InteractiveHologramsAPI.get();
-        interactiveHolograms.getFeatureManager().registerFeature(new DamageDisplayFeature());
-        interactiveHolograms.getFeatureManager().registerFeature(new HealingDisplayFeature());
-
-        CommandManager commandManager = interactiveHolograms.getCommandManager();
-        DisplayModule displayModule = interactiveHolograms.getDisplayModule();
-        DecentCommand mainCommand = new HologramsCommand(
-                displayModule == null ? null : displayModule.getDisplaysCommand(),
-                displayModule == null ? null : displayModule.getHologramImportService());
-        commandManager.setMainCommand(mainCommand);
-        commandManager.registerCommand(mainCommand);
-
-        // Enable NBT API to avoid lag spikes when parsing NBT for the first time.
-        NbtApiHook.initialize();
     }
 
     @Override
@@ -75,10 +107,13 @@ public class InteractiveHologramsPlugin extends JavaPlugin {
         }
 
         try {
-            InteractiveHologramsAPI.onDisable();
+            if (coreEnabled) {
+                InteractiveHologramsAPI.onDisable();
+            }
         } catch (Throwable t) {
             getLogger().warning("Error during API disable: " + t.getMessage());
         } finally {
+            coreEnabled = false;
             if (packetRuntime != null) {
                 try {
                     packetRuntime.onDisable();
@@ -93,4 +128,7 @@ public class InteractiveHologramsPlugin extends JavaPlugin {
         return packetRuntime;
     }
 
+    public boolean isCoreEnabled() {
+        return coreEnabled;
+    }
 }
