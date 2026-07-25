@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.shadow)
 }
 
-version = "3.4.3"
+version = "3.4.4"
 description = "A packet-only, interactive hologram engine with safe YAML migration and advanced display controls."
 
 repositories {
@@ -21,19 +21,22 @@ configurations {
 
 dependencies {
     implementation project(":platform-api")
+    implementation project(":packet-spi")
+    implementation project(":packet-external")
+    implementation project(":packet-embedded")
     implementation project(":nms")
     implementation project(":nms:nms-common")
 
     compileOnly(libs.spigot)
     compileOnly(libs.placeholderapi)
     compileOnly(libs.headdatabase.api)
+    compileOnly(libs.packetevents.spigot)
 
     implementation(libs.item.nbt.api)
     implementation(libs.xseries)
     implementation(libs.configurate.yaml)
     implementation(libs.adventure.minimessage)
     implementation(libs.adventure.legacy.serializer)
-    implementation(libs.packetevents.spigot)
 
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)
@@ -65,13 +68,11 @@ jar {
 }
 
 shadowJar {
-    archiveFileName.set("InteractiveHolograms-3.4.3.jar")
+    archiveFileName.set("InteractiveHolograms-3.4.4.jar")
 
     relocate "de.tr7zw.changeme.nbtapi", "com.siberanka.interactiveholograms.libs.nbtapi"
     relocate "com.cryptomorin.xseries", "com.siberanka.interactiveholograms.libs.xseries"
     relocate "net.kyori", "com.siberanka.interactiveholograms.libs.adventure"
-    relocate "com.github.retrooper.packetevents", "com.siberanka.interactiveholograms.shadow.packetevents"
-    relocate "io.github.retrooper.packetevents", "com.siberanka.interactiveholograms.shadow.packetevents"
 }
 
 publishing {
@@ -152,4 +153,38 @@ tasks.register("verifyNmsAdaptersInShadowJar") {
     }
 }
 
+tasks.register("verifyPacketEventsBackends") {
+    dependsOn shadowJar
+    doLast {
+        def jarFile = shadowJar.archiveFile.get().asFile
+        if (!jarFile.exists()) {
+            throw new GradleException("ShadowJar file not found: " + jarFile)
+        }
+        def requiredEntries = [
+            "com/siberanka/interactiveholograms/packet/external/ExternalPacketEventsBackend.class",
+            "com/siberanka/interactiveholograms/packet/embedded/EmbeddedPacketEventsBackend.class",
+            "com/siberanka/interactiveholograms/embedded/packetevents/PacketEvents.class"
+        ]
+
+        def zipFile = new java.util.zip.ZipFile(jarFile)
+        def missing = []
+        try {
+            requiredEntries.each { path ->
+                if (zipFile.getEntry(path) == null) {
+                    missing.add(path)
+                }
+            }
+        } finally {
+            zipFile.close()
+        }
+
+        if (!missing.isEmpty()) {
+            throw new GradleException("Verification failed! Missing required PacketEvents classes: " + missing)
+        }
+        logger.lifecycle("Verification SUCCESS: PacketEvents external, embedded, and relocated backends are verified in " + jarFile.name)
+    }
+}
+
 check.dependsOn verifyNmsAdaptersInShadowJar
+check.dependsOn verifyPacketEventsBackends
+
