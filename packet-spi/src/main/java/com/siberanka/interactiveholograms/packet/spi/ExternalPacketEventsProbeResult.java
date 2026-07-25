@@ -10,6 +10,7 @@ public final class ExternalPacketEventsProbeResult {
         CAPABILITY_MISSING,
         BINARY_INCOMPATIBLE,
         UNSUPPORTED_SERVER_PROTOCOL,
+        PROBE_INTERNAL_FAILURE,
         UNKNOWN_FAILURE
     }
 
