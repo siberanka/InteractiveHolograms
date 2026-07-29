@@ -2,6 +2,7 @@ package com.siberanka.interactiveholograms.api;
 
 import com.google.common.collect.ImmutableMap;
 import com.siberanka.interactiveholograms.api.utils.config.CFG;
+import com.siberanka.interactiveholograms.api.utils.config.ConfigDefaultsMigrator;
 import com.siberanka.interactiveholograms.api.utils.config.FileConfig;
 import com.siberanka.interactiveholograms.api.utils.config.Key;
 import lombok.experimental.UtilityClass;
@@ -16,6 +17,8 @@ public class Settings {
 
     private static final InteractiveHolograms INTERACTIVE_HOLOGRAMS = InteractiveHologramsAPI.get();
     private static FileConfig config;
+    private static volatile ExperimentalOptimizationSettings experimentalOptimizations =
+            ExperimentalOptimizationSettings.load(null);
 
     @Key(value = "click-cooldown", min = 1, max = 300)
     public static int CLICK_COOLDOWN = 1;
@@ -97,8 +100,13 @@ public class Settings {
      */
     public static void reload() {
         config = new FileConfig(INTERACTIVE_HOLOGRAMS.getPlugin(), "config.yml");
+        if (ConfigDefaultsMigrator.ensureExperimentalOptimizations(
+                INTERACTIVE_HOLOGRAMS.getPlugin(), config)) {
+            config = new FileConfig(INTERACTIVE_HOLOGRAMS.getPlugin(), "config.yml");
+        }
 
         CFG.load(INTERACTIVE_HOLOGRAMS.getPlugin(), Settings.class, config.getFile());
+        experimentalOptimizations = ExperimentalOptimizationSettings.load(config);
 
         // -- Load custom replacements
         ConfigurationSection customReplacementsSection = config.getConfigurationSection("custom-replacements");
@@ -116,6 +124,10 @@ public class Settings {
 
     public static FileConfig getConfig() {
         return config;
+    }
+
+    public static ExperimentalOptimizationSettings getExperimentalOptimizations() {
+        return experimentalOptimizations;
     }
 
 }

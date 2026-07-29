@@ -2,12 +2,25 @@ package com.siberanka.interactiveholograms.platform.bukkit.text;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LegacyCachingBukkitTextFormatterTest {
 
     private final LegacyCachingBukkitTextFormatter formatter = new LegacyCachingBukkitTextFormatter(32);
+
+    @Test
+    void cacheCanBeResizedWithoutBreakingFormatting() {
+        LegacyCachingBukkitTextFormatter resizable = new LegacyCachingBukkitTextFormatter(4);
+        resizable.format("&aone");
+        resizable.format("&btwo");
+        resizable.resizeCache(1);
+
+        assertEquals("\u00a7aone", resizable.format("&aone"));
+        assertThrows(IllegalArgumentException.class, () -> resizable.resizeCache(0));
+    }
 
     @Test
     void rendersMiniMessageNamedColorsWithoutLeakingTags() {

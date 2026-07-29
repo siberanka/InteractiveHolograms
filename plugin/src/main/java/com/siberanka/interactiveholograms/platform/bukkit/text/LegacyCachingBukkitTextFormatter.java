@@ -87,6 +87,7 @@ public class LegacyCachingBukkitTextFormatter implements TextFormatter {
             .useUnusualXRepeatedCharacterHexFormat()
             .build();
     private final Map<String, String> cache;
+    private int maxCacheSize;
 
     /**
      * Creates a new instance of the {@code LegacyCachingBukkitTextFormatter} with the default maximum cache size.
@@ -116,13 +117,33 @@ public class LegacyCachingBukkitTextFormatter implements TextFormatter {
         if (maxSize <= 0) {
             throw new IllegalArgumentException("maxSize must be a positive integer");
         }
+        this.maxCacheSize = maxSize;
         // Using accessOrder=true to implement LRU eviction policy
         this.cache = new LinkedHashMap<String, String>(maxSize, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
-                return size() > maxSize;
+                return size() > maxCacheSize;
             }
         };
+    }
+
+    /**
+     * Changes the bounded LRU capacity and immediately evicts the oldest
+     * entries when the new capacity is smaller.
+     */
+    public synchronized void resizeCache(int maxSize) {
+        if (maxSize <= 0) {
+            throw new IllegalArgumentException("maxSize must be a positive integer");
+        }
+        this.maxCacheSize = maxSize;
+        while (cache.size() > maxCacheSize) {
+            java.util.Iterator<String> iterator = cache.keySet().iterator();
+            if (!iterator.hasNext()) {
+                break;
+            }
+            iterator.next();
+            iterator.remove();
+        }
     }
 
     @Override

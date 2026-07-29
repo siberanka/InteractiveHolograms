@@ -1,10 +1,15 @@
 package com.siberanka.interactiveholograms.display;
 
+import com.siberanka.interactiveholograms.api.ExperimentalOptimizationSettings;
+import com.siberanka.interactiveholograms.api.Settings;
+import com.siberanka.interactiveholograms.display.optimization.BoundedWorkExecutor;
 import com.siberanka.interactiveholograms.display.render.DisplayRenderCoordinator;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 
 /**
  * Manages scheduled tasks for display updates with work budget enforcement.
@@ -19,6 +24,10 @@ public class DisplayUpdateScheduler {
     private long lastLogicalStateTick = 0;
     private long lastVisibilityTick = 0;
     private long lastPostProcessingTick = 0;
+    private long schedulerTick;
+    private int logicalCursor;
+    private int visibilityCursor;
+    private int postProcessingCursor;
 
     private final JavaPlugin plugin;
     private BukkitTask task;
@@ -45,6 +54,13 @@ public class DisplayUpdateScheduler {
     }
 
     private void updateDisplays() {
+        ExperimentalOptimizationSettings optimizations = Settings.getExperimentalOptimizations();
+        if (optimizations.isEnabled()) {
+            updateDisplaysWithBudgets(optimizations);
+            schedulerTick++;
+            return;
+        }
+
         long currentTime = System.currentTimeMillis();
 
         if (currentTime - lastLogicalStateTick >= LOGICAL_STATE_BASE_INTERVAL_MS) {
@@ -61,6 +77,38 @@ public class DisplayUpdateScheduler {
             tickPostProcessing();
             lastPostProcessingTick = currentTime;
         }
+    }
+
+    private void updateDisplaysWithBudgets(ExperimentalOptimizationSettings optimizations) {
+        long currentTime = System.currentTimeMillis();
+        List<DisplayBase> displays = new ArrayList<>(displayService.getRegisteredDisplays());
+
+        if (isDue(schedulerTick, optimizations.getLogicalIntervalTicks())) {
+            logicalCursor = BoundedWorkExecutor.process(
+                    displays, logicalCursor, optimizations.getLogicalWorkBudget(),
+                    optimizations.getWorkDistribution(), display -> {
+                        if (shouldUpdateLogicalState(display, currentTime)) {
+                            renderCoordinator.update(display);
+                            display.setLastLogicalUpdateMs(currentTime);
+                        }
+                    });
+        }
+
+        if (isDue(schedulerTick, optimizations.getVisibilityIntervalTicks())) {
+            visibilityCursor = BoundedWorkExecutor.process(
+                    displays, visibilityCursor, optimizations.getVisibilityWorkBudget(),
+                    optimizations.getWorkDistribution(), renderCoordinator::updateVisibility);
+        }
+
+        if (isDue(schedulerTick, optimizations.getPostProcessingIntervalTicks())) {
+            postProcessingCursor = BoundedWorkExecutor.process(
+                    displays, postProcessingCursor, optimizations.getPostProcessingWorkBudget(),
+                    optimizations.getWorkDistribution(), renderCoordinator::postProcess);
+        }
+    }
+
+    private boolean isDue(long tick, int interval) {
+        return tick % Math.max(1, interval) == 0;
     }
 
     private void tickLogicalStates(long currentTime) {

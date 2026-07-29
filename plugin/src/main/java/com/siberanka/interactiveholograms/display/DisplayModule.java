@@ -152,7 +152,9 @@ public class DisplayModule {
         PresentedRenderStateManager renderStateManager = new PresentedRenderStateManager();
         DisplayPlaceholderService displayPlaceholderService = new DisplayPlaceholderService(platformAdapter);
         AnimationCompiler animationCompiler = new AnimationCompiler(animationManager);
-        this.textFormatter = new LegacyCachingBukkitTextFormatter();
+        this.textFormatter = new LegacyCachingBukkitTextFormatter(
+                com.siberanka.interactiveholograms.api.Settings.getExperimentalOptimizations()
+                        .getFormattedTextCacheSize());
         DisplayTypeRegistry displayTypeRegistry = createDisplayTypeRegistry(displayPlaceholderService, animationCompiler);
         AttributeDefinitionRegistry attributeDefinitionRegistry = new AttributeDefinitionRegistry();
         TextPostProcessor textPostProcessor = new TextPostProcessor(animationManager, textFormatter);
@@ -278,6 +280,11 @@ public class DisplayModule {
     }
 
     public void reload() {
+        this.textFormatter.resizeCache(
+                com.siberanka.interactiveholograms.api.Settings.getExperimentalOptimizations()
+                        .getFormattedTextCacheSize());
+        this.interactionService.reloadSettings();
+        this.modelDisplayService.reloadSettings();
         this.attributeDefaultService.reload();
         this.displayService.reload();
     }

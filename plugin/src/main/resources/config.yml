@@ -63,6 +63,75 @@ displays-eye-level-positioning: false
 # Valid range: 1..60. Increase only when console timeouts confirm it is needed.
 player-skin-connection-timeout: 5
 
+# Advanced global performance controls. The complete section is ignored while
+# enabled is false, so upgrading preserves the standard production behavior.
+# Enable only after recording a baseline with spark or another profiler.
+experimental-optimizations:
+  # Master switch. Options: true, false. Default: false.
+  enabled: false
+
+  # Controls where a bounded scan resumes on its next cycle.
+  # String options:
+  # - ROUND_ROBIN: resume after the last processed display; prevents starvation
+  #   when a work budget is lower than the number of loaded holograms.
+  # - SEQUENTIAL: start at the first registered display on every cycle.
+  work-distribution: ROUND_ROBIN
+
+  # Global scheduler for modern TEXT, ITEM and BLOCK display holograms.
+  # Higher intervals and lower work budgets reduce main-thread CPU usage, but
+  # can make updates propagate over more ticks on very large installations.
+  display-scheduler:
+    # Logical placeholder/content reconstruction frequency. Valid: 1..200 ticks.
+    # Per-hologram update_text_interval still controls when its content is due.
+    logical-update-interval-ticks: 1
+    # Player visibility/distance/permission refresh. Valid: 1..1200 ticks.
+    visibility-update-interval-ticks: 20
+    # Animation/text post-processing and render-diff frequency. Valid: 1..200.
+    post-processing-interval-ticks: 1
+    # Maximum display records visited in each corresponding scheduler cycle.
+    # Each accepts 1..100000. ROUND_ROBIN is recommended for reduced budgets.
+    max-logical-displays-per-cycle: 5000
+    max-visibility-displays-per-cycle: 5000
+    max-post-processing-displays-per-cycle: 5000
+
+  # Legacy-compatible hologram visibility scan. Valid: 1..1200 ticks.
+  # This does not replace a hologram's own update-interval.
+  legacy:
+    visibility-update-interval-ticks: 20
+
+  # Packet-only click hitbox reconciliation.
+  packet-hitboxes:
+    # Valid: 1..1200 ticks. Higher values reduce scans but delay newly added,
+    # removed or moved click hitboxes.
+    synchronization-interval-ticks: 10
+    # Displays reconciled per cycle. Valid: 1..100000.
+    max-displays-per-cycle: 5000
+
+  # BetterModel, ModelEngine and MythicMobs packet-model integration polling.
+  model-integrations:
+    # Location/model reconciliation frequency. Valid: 1..1200 ticks.
+    synchronization-interval-ticks: 10
+    # Model holograms reconciled per cycle. Valid: 1..100000.
+    max-displays-per-cycle: 5000
+    # Tab-completion registry cache lifetime. Valid: 1..72000 ticks.
+    # Increase on large static model registries; lower it when models change often.
+    catalog-cache-duration-ticks: 100
+
+  # Modern MiniMessage/legacy/ANSI formatting result cache.
+  text:
+    # Valid: 16..100000 entries. Larger caches trade memory for less parsing.
+    formatted-text-cache-size: 2000
+
+  # Global bound for transient packet lines created by damage/healing displays
+  # and the public temporary-hologram API.
+  temporary-holograms:
+    # Valid: 1..100000 active lines.
+    max-active-lines: 512
+    # String options:
+    # - DROP_OLDEST: destroy the oldest temporary line and show the new one.
+    # - DROP_NEWEST: keep existing lines and reject the new line.
+    overflow-policy: DROP_OLDEST
+
 # Temporary packet damage numbers. These never create persistent world entities.
 damage-display:
   # Master switch. Options: true, false.

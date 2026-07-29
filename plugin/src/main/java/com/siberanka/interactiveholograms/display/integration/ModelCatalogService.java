@@ -1,5 +1,6 @@
 package com.siberanka.interactiveholograms.display.integration;
 
+import com.siberanka.interactiveholograms.api.Settings;
 import org.bukkit.Bukkit;
 
 import java.lang.reflect.Method;
@@ -16,7 +17,6 @@ import java.util.TreeSet;
 /** Dynamically reads optional plugin registries without hard dependencies. */
 public final class ModelCatalogService implements ModelCatalog {
 
-    private static final long CACHE_MILLIS = 5_000L;
     private final Map<ModelProvider, CacheEntry> cache = new java.util.EnumMap<>(ModelProvider.class);
 
     @Override
@@ -34,7 +34,8 @@ public final class ModelCatalogService implements ModelCatalog {
         if (provider == null || provider == ModelProvider.NONE || !isAvailable(provider)) return Collections.emptyList();
         long now = System.currentTimeMillis();
         CacheEntry entry = cache.get(provider);
-        if (entry != null && now - entry.createdAt < CACHE_MILLIS) return entry.values;
+        long cacheMillis = Settings.getExperimentalOptimizations().getModelCatalogCacheTicks() * 50L;
+        if (entry != null && now - entry.createdAt < cacheMillis) return entry.values;
         Collection<String> loaded = Collections.unmodifiableCollection(loadModels(provider));
         cache.put(provider, new CacheEntry(now, loaded));
         return loaded;

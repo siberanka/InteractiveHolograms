@@ -1,6 +1,7 @@
 package com.siberanka.interactiveholograms.display.interaction;
 
 import com.siberanka.interactiveholograms.api.Settings;
+import com.siberanka.interactiveholograms.api.ExperimentalOptimizationSettings;
 import com.siberanka.interactiveholograms.api.actions.Action;
 import com.siberanka.interactiveholograms.api.actions.ActionType;
 import com.siberanka.interactiveholograms.api.actions.ClickType;
@@ -9,6 +10,7 @@ import com.siberanka.interactiveholograms.display.DisplayBase;
 import com.siberanka.interactiveholograms.display.DisplayService;
 import com.siberanka.interactiveholograms.display.TextDisplay;
 import com.siberanka.interactiveholograms.display.render.DisplayVisibilityService;
+import com.siberanka.interactiveholograms.display.optimization.BoundedWorkExecutor;
 import com.siberanka.interactiveholograms.nms.api.renderer.NmsClickableHologramRenderer;
 import com.siberanka.interactiveholograms.nms.api.renderer.NmsHologramRendererFactory;
 import com.siberanka.interactiveholograms.platform.api.data.DecentLocation;
@@ -20,7 +22,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,8 @@ public final class DisplayInteractionService {
     private final Map<UUID, AtomicInteger> clickRateLimiters = new ConcurrentHashMap<>();
     private final Map<UUID, Long> clickRateTimestamps = new ConcurrentHashMap<>();
     private BukkitTask task;
+    private int synchronizationIntervalTicks;
+    private int synchronizationCursor;
 
     public DisplayInteractionService(JavaPlugin plugin,
                                      DisplayService displayService,
@@ -58,8 +61,25 @@ public final class DisplayInteractionService {
 
     public void start() {
         if (task == null) {
-            task = Bukkit.getScheduler().runTaskTimer(plugin, this::synchronize, 1L, 10L);
+            scheduleSynchronization();
         }
+    }
+
+    public void reloadSettings() {
+        int configuredInterval = Settings.getExperimentalOptimizations()
+                .getHitboxSynchronizationIntervalTicks();
+        if (task != null && configuredInterval != synchronizationIntervalTicks) {
+            task.cancel();
+            task = null;
+            scheduleSynchronization();
+        }
+    }
+
+    private void scheduleSynchronization() {
+        synchronizationIntervalTicks = Settings.getExperimentalOptimizations()
+                .getHitboxSynchronizationIntervalTicks();
+        task = Bukkit.getScheduler().runTaskTimer(
+                plugin, this::synchronize, 1L, synchronizationIntervalTicks);
     }
 
     public void shutdown() {
@@ -117,21 +137,27 @@ public final class DisplayInteractionService {
     }
 
     private void synchronize() {
-        Collection<DisplayBase> displays = displayService.getRegisteredDisplays();
+        List<DisplayBase> displays = new ArrayList<>(displayService.getRegisteredDisplays());
+        List<DisplayBase> eligible = new ArrayList<>();
         Set<String> liveNames = ConcurrentHashMap.newKeySet();
 
         for (DisplayBase display : displays) {
-            if (!requiresPacketHitbox(display)) {
-                removeHitbox(display.getName());
-                continue;
+            if (requiresPacketHitbox(display)) {
+                liveNames.add(display.getName());
+                eligible.add(display);
             }
-            liveNames.add(display.getName());
-            HitboxHandle handle = hitboxes.computeIfAbsent(display.getName(), HitboxHandle::new);
-
-            HitboxLayout layout = handle.getOrBuildLayout(display);
-            handle.ensureRendererCount(layout.size());
-            synchronizeViewers(display, handle, layout);
         }
+
+        ExperimentalOptimizationSettings optimizations = Settings.getExperimentalOptimizations();
+        synchronizationCursor = BoundedWorkExecutor.process(
+                eligible, synchronizationCursor, optimizations.getHitboxWorkBudget(),
+                optimizations.getWorkDistribution(), display -> {
+                    HitboxHandle handle = hitboxes.computeIfAbsent(display.getName(), HitboxHandle::new);
+
+                    HitboxLayout layout = handle.getOrBuildLayout(display);
+                    handle.ensureRendererCount(layout.size());
+                    synchronizeViewers(display, handle, layout);
+                });
 
         for (String name : new ArrayList<>(hitboxes.keySet())) {
             if (!liveNames.contains(name)) {

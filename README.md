@@ -22,6 +22,7 @@ InteractiveHolograms is a packet-only hologram engine for Bukkit-compatible Mine
 - CraftEngine custom-item IDs plus entity-free BetterModel and ModelEngine models
 - Dynamic command completion for installed BetterModel models, MythicMobs mob types, ModelEngine models and their discoverable animations
 - Context-aware editing completion that offers the selected line or setting's current value first
+- Opt-in, bounded experimental scheduler/cache/hitbox/model/temporary-line tuning with safe defaults
 - Full in-game editing through `/ih holograms ...`
 - GitHub Releases update checks with an in-game clickable download link
 
@@ -69,7 +70,7 @@ dependencies {
 }
 ```
 
-Replace `VERSION` with a published tag such as `v3.4.5`.
+Replace `VERSION` with a published tag such as `v3.4.6`.
 
 ## Contributing and security
 

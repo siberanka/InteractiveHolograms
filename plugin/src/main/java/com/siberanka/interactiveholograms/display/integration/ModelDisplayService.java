@@ -1,8 +1,11 @@
 package com.siberanka.interactiveholograms.display.integration;
 
+import com.siberanka.interactiveholograms.api.ExperimentalOptimizationSettings;
+import com.siberanka.interactiveholograms.api.Settings;
 import com.siberanka.interactiveholograms.api.utils.Log;
 import com.siberanka.interactiveholograms.display.DisplayBase;
 import com.siberanka.interactiveholograms.display.DisplayService;
+import com.siberanka.interactiveholograms.display.optimization.BoundedWorkExecutor;
 import com.siberanka.interactiveholograms.platform.api.data.DecentLocation;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -11,8 +14,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,15 +27,34 @@ public final class ModelDisplayService {
     private final DisplayService displays;
     private final Map<String, Handle> handles = new HashMap<>();
     private BukkitTask task;
+    private int synchronizationIntervalTicks;
+    private int synchronizationCursor;
 
     public ModelDisplayService(JavaPlugin plugin, DisplayService displays) { this.plugin = plugin; this.displays = displays; }
 
     public void start() {
         boolean available = enabled("BetterModel") || enabled("ModelEngine");
         if (available && task == null) {
-            task = Bukkit.getScheduler().runTaskTimer(plugin, this::synchronize, 1L, 10L);
+            scheduleSynchronization();
             Log.info("Packet-only custom model integrations enabled.");
         }
+    }
+
+    public void reloadSettings() {
+        int configuredInterval = Settings.getExperimentalOptimizations()
+                .getModelSynchronizationIntervalTicks();
+        if (task != null && configuredInterval != synchronizationIntervalTicks) {
+            task.cancel();
+            task = null;
+            scheduleSynchronization();
+        }
+    }
+
+    private void scheduleSynchronization() {
+        synchronizationIntervalTicks = Settings.getExperimentalOptimizations()
+                .getModelSynchronizationIntervalTicks();
+        task = Bukkit.getScheduler().runTaskTimer(
+                plugin, this::synchronize, 1L, synchronizationIntervalTicks);
     }
 
     public void shutdown() {
@@ -42,19 +66,32 @@ public final class ModelDisplayService {
 
     private void synchronize() {
         Set<String> live = new HashSet<>();
+        List<DisplayBase> eligible = new ArrayList<>();
         for (DisplayBase display : displays.getRegisteredDisplays()) {
             ModelProvider provider = ModelProvider.parse(display.getModelProvider());
             if (provider == null || provider == ModelProvider.NONE || display.getModel() == null
                     || !display.getSettings().isEnabled()) continue;
-            String key = provider.name() + ':' + display.getModel() + ':' + String.valueOf(display.getAnimation());
             live.add(display.getName());
-            Handle current = handles.get(display.getName());
-            if (current == null || !current.key().equals(key)) {
-                if (current != null) current.close();
-                Handle created = create(display, provider, key);
-                if (created != null) handles.put(display.getName(), created); else handles.remove(display.getName());
-            } else current.move(toBukkit(display.getLocation()));
+            eligible.add(display);
         }
+
+        ExperimentalOptimizationSettings optimizations = Settings.getExperimentalOptimizations();
+        synchronizationCursor = BoundedWorkExecutor.process(
+                eligible, synchronizationCursor, optimizations.getModelWorkBudget(),
+                optimizations.getWorkDistribution(), display -> {
+                    ModelProvider provider = ModelProvider.parse(display.getModelProvider());
+                    String key = provider.name() + ':' + display.getModel() + ':'
+                            + String.valueOf(display.getAnimation());
+                    Handle current = handles.get(display.getName());
+                    if (current == null || !current.key().equals(key)) {
+                        if (current != null) current.close();
+                        Handle created = create(display, provider, key);
+                        if (created != null) handles.put(display.getName(), created);
+                        else handles.remove(display.getName());
+                    } else {
+                        current.move(toBukkit(display.getLocation()));
+                    }
+                });
         handles.keySet().removeIf(name -> {
             if (live.contains(name)) return false;
             handles.get(name).close(); return true;

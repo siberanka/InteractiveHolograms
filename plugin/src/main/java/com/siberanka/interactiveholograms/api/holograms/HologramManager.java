@@ -2,6 +2,7 @@ package com.siberanka.interactiveholograms.api.holograms;
 
 import com.siberanka.interactiveholograms.api.InteractiveHolograms;
 import com.siberanka.interactiveholograms.api.Settings;
+import com.siberanka.interactiveholograms.api.ExperimentalOptimizationSettings;
 import com.siberanka.interactiveholograms.api.actions.ClickType;
 import com.siberanka.interactiveholograms.api.utils.Common;
 import com.siberanka.interactiveholograms.api.utils.Log;
@@ -14,6 +15,7 @@ import lombok.NonNull;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.util.Collection;
@@ -23,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * This class is a manager that handles all holograms. It is responsible for
@@ -33,7 +37,9 @@ public class HologramManager extends Ticked {
     private final InteractiveHolograms decentHolograms;
     private final Map<String, Hologram> hologramMap = new ConcurrentHashMap<>();
     private final Map<UUID, Long> clickCooldowns = new ConcurrentHashMap<>();
-    private final Set<HologramLine> temporaryLines = ConcurrentHashMap.newKeySet();
+    private final ConcurrentLinkedDeque<HologramLine> temporaryLines = new ConcurrentLinkedDeque<>();
+    private final AtomicInteger temporaryLineCount = new AtomicInteger();
+    private final Object temporaryLinesLock = new Object();
 
     /**
      * Map of holograms to load when their respective world loads.
@@ -53,6 +59,11 @@ public class HologramManager extends Ticked {
         super(20L);
         this.decentHolograms = decentHolograms;
         this.register();
+    }
+
+    @Override
+    public long getInterval() {
+        return Settings.getExperimentalOptimizations().getLegacyVisibilityIntervalTicks();
     }
 
     @Override
@@ -104,15 +115,59 @@ public class HologramManager extends Ticked {
      * @param location Location of the line.
      * @param content  Content of the line.
      * @param duration Duration to disappear after. (In ticks)
-     * @return The Hologram Line.
+     * @return The hologram line, or {@code null} when the explicitly enabled
+     *         {@code DROP_NEWEST} overflow policy rejects it.
      */
-    public HologramLine spawnTemporaryHologramLine(@NonNull Location location, String content, long duration) {
-        HologramLine line = new HologramLine(null, location, content);
-        temporaryLines.add(line);
-        line.show();
-        S.async(() -> {
+    public @Nullable HologramLine spawnTemporaryHologramLine(
+            @NonNull Location location, String content, long duration) {
+        ExperimentalOptimizationSettings optimizations = Settings.getExperimentalOptimizations();
+        List<HologramLine> evicted = new java.util.ArrayList<>();
+        HologramLine line;
+        synchronized (temporaryLinesLock) {
+            if (temporaryLineCount.get() >= optimizations.getMaximumTemporaryLines()) {
+                if (optimizations.getTemporaryOverflowPolicy()
+                        == ExperimentalOptimizationSettings.TemporaryOverflowPolicy.DROP_NEWEST) {
+                    return null;
+                }
+                while (temporaryLineCount.get() >= optimizations.getMaximumTemporaryLines()) {
+                    HologramLine oldest = temporaryLines.pollFirst();
+                    if (oldest == null) {
+                        temporaryLineCount.set(0);
+                        break;
+                    }
+                    temporaryLineCount.decrementAndGet();
+                    evicted.add(oldest);
+                }
+            }
+            line = new HologramLine(null, location, content);
+            temporaryLines.addLast(line);
+            temporaryLineCount.incrementAndGet();
+        }
+        for (HologramLine removed : evicted) {
+            removed.destroy();
+        }
+        try {
+            line.show();
+        } catch (RuntimeException failure) {
+            synchronized (temporaryLinesLock) {
+                if (temporaryLines.remove(line)) {
+                    temporaryLineCount.decrementAndGet();
+                }
+            }
             line.destroy();
-            temporaryLines.remove(line);
+            throw failure;
+        }
+        S.async(() -> {
+            boolean removed;
+            synchronized (temporaryLinesLock) {
+                removed = temporaryLines.remove(line);
+                if (removed) {
+                    temporaryLineCount.decrementAndGet();
+                }
+            }
+            if (removed) {
+                line.destroy();
+            }
         }, duration);
         return line;
     }
@@ -229,10 +284,15 @@ public class HologramManager extends Ticked {
         hologramMap.clear();
 
         // Destroy temporary lines
-        for (HologramLine line : temporaryLines) {
+        HologramLine[] temporarySnapshot;
+        synchronized (temporaryLinesLock) {
+            temporarySnapshot = temporaryLines.toArray(new HologramLine[0]);
+            temporaryLines.clear();
+            temporaryLineCount.set(0);
+        }
+        for (HologramLine line : temporarySnapshot) {
             line.destroy();
         }
-        temporaryLines.clear();
 
         clickCooldowns.clear();
     }

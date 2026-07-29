@@ -326,6 +326,33 @@ All integrations except PacketEvents are soft dependencies. Missing optional pro
 
 `config.yml` documents global defaults, performance limits, click cooldown, placeholder behavior and optional temporary damage/healing displays. Reload changes with `/ih reload` unless a setting explicitly requires restart.
 
+### Experimental optimizations
+
+`experimental-optimizations.enabled` is `false` by default. While it is false, every nested value is ignored and the established scheduler, cache, hitbox, model and temporary-line behavior is retained. Enabling it does not make holograms server entities and does not bypass PacketEvents; it only changes bounded work scheduling and cache/resource limits.
+
+Existing installations receive the complete commented section automatically. Before it is appended, the original file is preserved as `config.backup-<epoch-millis>.yml`. Invalid numbers are clamped to the documented range, and unknown string choices fall back to the safe default.
+
+| Path under `experimental-optimizations` | Default and range | Effect |
+|---|---|---|
+| `work-distribution` | `ROUND_ROBIN`; `ROUND_ROBIN`, `SEQUENTIAL` | Round-robin resumes after the last processed display. Sequential restarts at the first display. |
+| `display-scheduler.logical-update-interval-ticks` | `1`; 1..200 | Frequency at which due logical content is considered. It does not override per-hologram `update_text_interval`. |
+| `display-scheduler.visibility-update-interval-ticks` | `20`; 1..1200 | Frequency of distance, permission and visibility reconciliation. |
+| `display-scheduler.post-processing-interval-ticks` | `1`; 1..200 | Frequency of animation/text post-processing and render-diff work. |
+| `display-scheduler.max-logical-displays-per-cycle` | `5000`; 1..100000 | Maximum modern displays visited by one logical cycle. |
+| `display-scheduler.max-visibility-displays-per-cycle` | `5000`; 1..100000 | Maximum modern displays visited by one visibility cycle. |
+| `display-scheduler.max-post-processing-displays-per-cycle` | `5000`; 1..100000 | Maximum modern displays visited by one post-processing cycle. |
+| `legacy.visibility-update-interval-ticks` | `20`; 1..1200 | Global legacy renderer viewer scan frequency. |
+| `packet-hitboxes.synchronization-interval-ticks` | `10`; 1..1200 | Frequency for adding, moving and removing automatic packet hitboxes. |
+| `packet-hitboxes.max-displays-per-cycle` | `5000`; 1..100000 | Clickable displays reconciled per hitbox cycle. |
+| `model-integrations.synchronization-interval-ticks` | `10`; 1..1200 | BetterModel/ModelEngine location and lifecycle polling frequency. |
+| `model-integrations.max-displays-per-cycle` | `5000`; 1..100000 | Packet-model displays reconciled per cycle. |
+| `model-integrations.catalog-cache-duration-ticks` | `100`; 1..72000 | Lifetime of model/mob tab-completion registry results. |
+| `text.formatted-text-cache-size` | `2000`; 16..100000 | Bounded modern MiniMessage/legacy/ANSI formatter LRU capacity. |
+| `temporary-holograms.max-active-lines` | `512`; 1..100000 | Global active damage, healing and public temporary packet-line limit. |
+| `temporary-holograms.overflow-policy` | `DROP_OLDEST`; `DROP_OLDEST`, `DROP_NEWEST` | Replace the oldest temporary line or reject the new line at the limit. |
+
+For a large mostly static installation, begin with `ROUND_ROBIN`, visibility `40`, hitbox/model synchronization `20`, and work budgets between `250` and `1000`. Measure before and after. Increasing content/post-processing intervals can visibly reduce animation smoothness; reducing visibility or hitbox budgets can spread new viewer/hitbox convergence over several cycles. Static holograms can still use `update_text_interval: -1`, which is more efficient than globally slowing dynamic holograms.
+
 The root administrative permission is `ih.admin`. Modern hologram commands inherit from `ih.command.displays`; fine-grained nodes include:
 
 ```text

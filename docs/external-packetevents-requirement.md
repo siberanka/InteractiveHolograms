@@ -1,6 +1,6 @@
 # External PacketEvents Requirement
 
-InteractiveHolograms 3.4.5 has one packet runtime: the PacketEvents plugin installed on the server.
+InteractiveHolograms 3.4.5 and newer have one packet runtime: the PacketEvents plugin installed on the server.
 
 ## Startup contract
 
