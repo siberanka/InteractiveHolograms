@@ -10,7 +10,7 @@ public enum PacketRuntimeState {
 
     RUNNING_EXTERNAL,
 
-    RUNNING_EMBEDDED,
+    FAILED_EXTERNAL_MISSING,
 
     FAILED_EXTERNAL_DUPLICATE_CLASS,
 
@@ -26,12 +26,10 @@ public enum PacketRuntimeState {
 
     FAILED_INCOMPATIBLE_EXTERNAL,
 
-    FAILED_EMBEDDED,
-
     TERMINATED;
 
     public boolean isRunning() {
-        return this == RUNNING_EXTERNAL || this == RUNNING_EMBEDDED;
+        return this == RUNNING_EXTERNAL;
     }
 
     public boolean isWaiting() {

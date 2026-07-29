@@ -17,9 +17,7 @@ import com.siberanka.interactiveholograms.api.utils.tick.Ticker;
 import com.siberanka.interactiveholograms.display.DisplayModule;
 import com.siberanka.interactiveholograms.event.InteractiveHologramsReloadEvent;
 import com.siberanka.interactiveholograms.integration.IntegrationAvailabilityService;
-import com.siberanka.interactiveholograms.nms.InteractiveHologramsNmsPacketListener;
 import com.siberanka.interactiveholograms.nms.NmsAdapterFactory;
-import com.siberanka.interactiveholograms.nms.NmsPacketListenerService;
 import com.siberanka.interactiveholograms.nms.api.InteractiveHologramsNmsException;
 import com.siberanka.interactiveholograms.nms.api.NmsAdapter;
 import com.siberanka.interactiveholograms.platform.api.capability.MinecraftFeature;
@@ -50,7 +48,6 @@ public final class InteractiveHolograms {
     private final JavaPlugin plugin;
     private NmsAdapter nmsAdapter;
     private IntegrationAvailabilityService integrationAvailabilityService;
-    private NmsPacketListenerService nmsPacketListenerService;
     private HologramManager hologramManager;
     private CommandManager commandManager;
     private FeatureManager featureManager;
@@ -80,28 +77,29 @@ public final class InteractiveHolograms {
         this.commandManager = new CommandManager();
         this.featureManager = new FeatureManager();
         this.animationManager = new AnimationManager(this);
-        InteractiveHologramsNmsPacketListener nmsPacketListener = new InteractiveHologramsNmsPacketListener(hologramManager);
-        this.nmsPacketListenerService = new NmsPacketListenerService(plugin, nmsAdapter, nmsPacketListener);
         BukkitPlatformAdapter platformAdapter = new BukkitPlatformAdapter(plugin, nmsAdapter.getDisplayRendererFactory());
+        com.siberanka.interactiveholograms.display.interaction.DisplayInteractionService displayInteractionService = null;
         if (platformAdapter.getCapabilities().supports(MinecraftFeature.DISPLAY_ENTITIES)) {
             this.displayModule = new DisplayModule(plugin, animationManager, platformAdapter);
             this.displayModule.initialize();
-            nmsPacketListener.setDisplayInteractionService(this.displayModule.getInteractionService());
-
-            if (plugin instanceof com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin) {
-                com.siberanka.interactiveholograms.packet.PacketRuntime runtime =
-                        ((com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin) plugin).getPacketRuntime();
-                if (runtime != null && runtime.getTransport() != null) {
-                    com.siberanka.interactiveholograms.packet.PacketInteractionListener listener =
-                        new com.siberanka.interactiveholograms.packet.PacketInteractionListener(plugin, this.displayModule.getInteractionService(), hologramManager);
-                    this.packetInteractionListener = listener;
-                    runtime.getTransport().registerInteractionHandler(listener);
-                }
-            }
+            displayInteractionService = this.displayModule.getInteractionService();
         } else {
             // Legacy protocol versions do not have display entities. They keep
             // using the packet-only armor-stand renderer and Decent YAML model.
             com.siberanka.interactiveholograms.api.utils.scheduler.S.async(hologramManager::reload);
+        }
+
+        if (plugin instanceof com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin) {
+            com.siberanka.interactiveholograms.packet.PacketRuntime runtime =
+                    ((com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin) plugin).getPacketRuntime();
+            if (runtime == null || runtime.getTransport() == null || !runtime.isRunning()) {
+                throw new IllegalStateException("Required PacketEvents transport is not running.");
+            }
+            com.siberanka.interactiveholograms.packet.PacketInteractionListener listener =
+                    new com.siberanka.interactiveholograms.packet.PacketInteractionListener(
+                            plugin, displayInteractionService, hologramManager);
+            this.packetInteractionListener = listener;
+            runtime.getTransport().registerInteractionHandler(listener);
         }
 
         pluginManager.registerEvents(new PlayerListener(this), this.plugin);
@@ -141,9 +139,6 @@ public final class InteractiveHolograms {
 
         if (this.displayModule != null) {
             try { this.displayModule.shutdown(); } catch (Throwable t) { Log.warn("Error shutting down displayModule: " + t.getMessage()); }
-        }
-        if (this.nmsPacketListenerService != null) {
-            try { this.nmsPacketListenerService.shutdown(); } catch (Throwable t) { Log.warn("Error shutting down nmsPacketListenerService: " + t.getMessage()); }
         }
         if (this.featureManager != null) {
             try { this.featureManager.destroy(); } catch (Throwable t) { Log.warn("Error destroying featureManager: " + t.getMessage()); }

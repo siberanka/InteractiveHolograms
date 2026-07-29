@@ -12,12 +12,9 @@ import com.siberanka.interactiveholograms.plugin.commands.HologramsCommand;
 import com.siberanka.interactiveholograms.plugin.features.DamageDisplayFeature;
 import com.siberanka.interactiveholograms.plugin.features.HealingDisplayFeature;
 import org.bukkit.Bukkit;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public class InteractiveHologramsPlugin extends JavaPlugin implements Listener {
+public class InteractiveHologramsPlugin extends JavaPlugin {
 
     private PacketRuntime packetRuntime;
     private boolean unsupportedServerVersion = false;
@@ -50,23 +47,9 @@ public class InteractiveHologramsPlugin extends JavaPlugin implements Listener {
 
         if (packetRuntime != null && packetRuntime.isRunning()) {
             completeCoreEnable();
-        } else if (packetRuntime != null && packetRuntime.isWaiting()) {
-            getLogger().info("External PacketEvents plugin is not fully enabled yet. Registering PluginEnableEvent listener to defer core enable.");
-            getServer().getPluginManager().registerEvents(this, this);
         } else {
-            getLogger().severe("PacketRuntime failed to initialize or start. Plugin will be disabled.");
+            getLogger().severe("A compatible external PacketEvents installation is required and was not ready. Plugin will be disabled.");
             Bukkit.getPluginManager().disablePlugin(this);
-        }
-    }
-
-    @EventHandler
-    public void onPluginEnable(PluginEnableEvent event) {
-        if (coreEnabled) {
-            return;
-        }
-        if (packetRuntime != null && packetRuntime.tryEnableExternalFromPluginEnableEvent(event.getPlugin().getName())) {
-            getLogger().info("External PacketEvents plugin (" + event.getPlugin().getName() + ") enabled. Completing InteractiveHolograms core startup.");
-            completeCoreEnable();
         }
     }
 

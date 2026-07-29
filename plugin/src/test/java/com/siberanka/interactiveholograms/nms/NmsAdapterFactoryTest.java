@@ -3,12 +3,10 @@ package com.siberanka.interactiveholograms.nms;
 import com.siberanka.interactiveholograms.api.utils.reflect.Version;
 import com.siberanka.interactiveholograms.nms.api.InteractiveHologramsNmsException;
 import com.siberanka.interactiveholograms.nms.api.NmsAdapter;
-import com.siberanka.interactiveholograms.nms.api.NmsPacketListener;
 import com.siberanka.interactiveholograms.nms.api.renderer.NmsHologramRendererFactory;
 import com.siberanka.interactiveholograms.shared.reflect.ReflectUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
-import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -141,15 +139,6 @@ class NmsAdapterFactoryTest {
             throw new UnsupportedOperationException("Test implementation");
         }
 
-        @Override
-        public void registerPacketListener(Player player, NmsPacketListener listener) {
-            throw new UnsupportedOperationException("Test implementation");
-        }
-
-        @Override
-        public void unregisterPacketListener(Player player) {
-            throw new UnsupportedOperationException("Test implementation");
-        }
     }
 
     static class NotNmsAdapter {
@@ -164,15 +153,6 @@ class NmsAdapterFactoryTest {
             throw new UnsupportedOperationException("Test implementation");
         }
 
-        @Override
-        public void registerPacketListener(Player player, NmsPacketListener listener) {
-            throw new UnsupportedOperationException("Test implementation");
-        }
-
-        @Override
-        public void unregisterPacketListener(Player player) {
-            throw new UnsupportedOperationException("Test implementation");
-        }
     }
 
     static class FailingNmsAdapter implements NmsAdapter {
@@ -185,15 +165,6 @@ class NmsAdapterFactoryTest {
             throw new UnsupportedOperationException("Test implementation");
         }
 
-        @Override
-        public void registerPacketListener(Player player, NmsPacketListener listener) {
-            throw new UnsupportedOperationException("Test implementation");
-        }
-
-        @Override
-        public void unregisterPacketListener(Player player) {
-            throw new UnsupportedOperationException("Test implementation");
-        }
     }
 
 }

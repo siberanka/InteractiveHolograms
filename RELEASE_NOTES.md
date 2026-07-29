@@ -1,23 +1,27 @@
-# InteractiveHolograms 3.4.4 Release Notes (Pre-release)
+# InteractiveHolograms 3.4.5 Release Notes
 
-This update resolves the `IllegalAccessException` probe error on servers running external development builds of PacketEvents 2.x (e.g. `2.12.3+7c4dd0b03-SNAPSHOT`).
+This release completes the PacketEvents-only transport migration.
 
-### Key Fixes & Enhancements
+## Packet transport
 
-1. **Public Interface Probe Reflection**:
-   - Resolved probe failure where `ExternalPacketEventsProbe` attempted reflection against `api.getClass()` (`SpigotPacketEventsBuilder$1`, a package-private anonymous implementation class), triggering `IllegalAccessException`.
-   - Method lookup is now performed against the public interface `com.github.retrooper.packetevents.PacketEventsAPI.class`, ensuring seamless cross-package reflective invocation across all classloaders without using `setAccessible(true)` hacks.
-2. **Direct Typed Probe**:
-   - Exposed `ExternalPacketEventsBackend.checkCapabilities()` in `:packet-external` for direct typed checking of API loaded, initialized, and manager states without reflection.
-3. **Probe Access Error Classification**:
-   - Differentiated reflection probe access errors (`PROBE_INTERNAL_FAILURE`) from real binary incompatibilities (`BINARY_INCOMPATIBLE`).
-   - Unwrapped `InvocationTargetException` to inspect `getCause()` for `LinkageError` vs. transient startup state.
-4. **Interaction Listener Thread Safety & Parity**:
-   - Switched interaction listener handler list to `CopyOnWriteArrayList`, eliminating handler locks during event dispatch callbacks.
-   - Enhanced metadata component type mapping (`ADV_COMPONENT` vs. `OPTIONAL_ADV_COMPONENT`) for TextDisplay components.
+- PacketEvents is now a hard server dependency; InteractiveHolograms refuses to enable without a compatible initialized installation.
+- Updated the compile baseline to PacketEvents 2.13.0 while retaining capability-based acceptance of compatible 2.13.1 development and future 2.x builds.
+- Removed the embedded PacketEvents module, relocated fallback, duplicate backend classes and fallback lifecycle.
+- Routed every modern wrapper packet and every version-specific native NMS packet through PacketEvents `User.sendPacket`.
+- Removed all direct Minecraft player-connection sends.
+- Removed the private NMS/Netty inbound channel handlers across all 36 server adapters.
+- Unified modern display and legacy hologram click handling under the PacketEvents receive listener.
 
-### Artifact Verification
-- **Gradle Verification Suite**: Passed `./gradlew clean test check shadowJar verifyNmsAdaptersInShadowJar verifyPacketEventsBackends verifyNoUnrelocatedPacketEventsClasses --no-build-cache`
-- **Unit Tests**: Passed **580 unit tests** (including new `AnonymousClassAccessReflectionTest`).
-- **Artifact**: `InteractiveHolograms-3.4.4.jar` (9,481,233 bytes)
-- **SHA-256**: `B15EA028D72C206B2B12C4AD46D5831BF48B0692B906282AF826F40636E0B3FE`
+## Safety and verification
+
+- Startup probes fail closed on missing API singleton, uninitialized managers, wrapper incompatibility or unsupported interaction entities.
+- Added jar checks that reject embedded or unrelocated PacketEvents classes.
+- Added dispatcher and source-invariant regression tests to prevent direct connection sends or private channel injectors from returning.
+- Existing text, item, block, model, multipage, placeholder, import and automatic hitbox behavior remains on the same rendering paths; only packet transport ownership changed.
+
+## Release validation
+
+- Clean Gradle test/check/shadow build: successful.
+- Automated tests: 566 passed across 57 suites, with no failures, errors or skipped tests.
+- PacketEvents compatibility compile: 2.13.0 stable and 2.13.1-SNAPSHOT development API.
+- Final jar verification: all 36 NMS adapters present; no embedded backend, private inbound injector or bundled PacketEvents implementation.

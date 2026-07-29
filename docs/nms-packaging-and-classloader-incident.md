@@ -25,7 +25,7 @@ dependencies {
 ### Root Cause 2: Lower-Level Disable Call & Partial Initialization NPE
 `initializeNmsAdapter()` caught the `ClassNotFoundException` and called `Bukkit.getPluginManager().disablePlugin(plugin)`. However, `initializeNmsAdapter()` was a `void` method and did not interrupt caller execution in `InteractiveHolograms.enable()`. Execution continued, hit subsequent uninitialized subsystems, and Bukkit triggered `onDisable()`. `InteractiveHolograms.disable()` attempted to call `nmsPacketListenerService.shutdown()`, but `nmsPacketListenerService` was `null`, throwing `NullPointerException`.
 
-### Root Cause 3: PacketEvents Netty Channel Handler Classloader Leak
+### Historical Root Cause 3: Bundled Packet Runtime Classloader Leak
 In `InteractiveHologramsPlugin.onDisable()`:
 ```java
 InteractiveHologramsAPI.onDisable();
@@ -33,7 +33,7 @@ if (packetRuntime != null) {
     packetRuntime.onDisable();
 }
 ```
-Because `InteractiveHologramsAPI.onDisable()` threw a `NullPointerException` (Root Cause 2), execution NEVER reached `packetRuntime.onDisable()`! The embedded PacketEvents `ServerChannelHandler` remained registered in Netty's server pipeline. When new players connected, Netty called `ServerChannelHandler.channelRead`, which tried to load classes from the disabled plugin's closed jar, throwing `java.lang.IllegalStateException: zip file closed` and breaking all incoming server connections.
+In that historical release, a partial-disable failure prevented the bundled packet runtime from removing its channel handler. Current releases no longer bundle a packet runtime or install a private inbound handler; the external PacketEvents plugin owns injection lifecycle.
 
 ---
 
@@ -43,4 +43,4 @@ Because `InteractiveHologramsAPI.onDisable()` threw a `NullPointerException` (Ro
 2. **Build Verification Task**: Added `verifyNmsAdaptersInShadowJar` task to inspect shadowJar contents and fail the build if any declared NMS adapter class is missing.
 3. **Transactional Lifecycle**: `initializeNmsAdapter()` throws `InteractiveHologramsNmsException` on failure instead of calling `disablePlugin()` directly. `InteractiveHologramsAPI` marks `enabled = true` ONLY after successful enable.
 4. **Null-Safe Partial Cleanup**: `InteractiveHolograms.disable()` checks for nulls and catches subsystem exceptions individually.
-5. **Guaranteed PacketRuntime Teardown**: `InteractiveHologramsPlugin.onDisable()` wraps `packetRuntime.onDisable()` in a `finally` block, ensuring Netty channel handlers are always uninstalled.
+5. **External Packet Runtime**: Current releases hard-depend on PacketEvents and only unregister their PacketEvents listener/dispatcher during teardown; injector lifecycle belongs to PacketEvents.

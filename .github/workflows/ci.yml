@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "packetevents" ]
   pull_request: { }
   workflow_dispatch: { }
 
@@ -26,7 +26,15 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Test and build release artifact
-        run: ./gradlew clean test shadowJar
+        run: ./gradlew clean test check shadowJar --no-build-cache
+
+      - name: Verify latest PacketEvents development API compatibility
+        shell: bash
+        run: |
+          cp gradle/libs.versions.toml gradle/libs.versions.toml.stable
+          sed -i 's/packetevents = "2.13.0"/packetevents = "2.13.1-SNAPSHOT"/' gradle/libs.versions.toml
+          ./gradlew :packet-external:compileJava :plugin:compileJava --refresh-dependencies --no-build-cache
+          mv gradle/libs.versions.toml.stable gradle/libs.versions.toml
 
       - name: Upload release artifact
         uses: actions/upload-artifact@v4

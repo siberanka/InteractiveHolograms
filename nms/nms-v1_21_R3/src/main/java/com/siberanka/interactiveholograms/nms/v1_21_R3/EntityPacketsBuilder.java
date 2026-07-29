@@ -1,5 +1,7 @@
 package com.siberanka.interactiveholograms.nms.v1_21_R3;
 
+import com.siberanka.interactiveholograms.nms.api.packet.NmsPacketDispatcher;
+
 import com.mojang.datafixers.util.Pair;
 import com.siberanka.interactiveholograms.shared.DecentPosition;
 import net.minecraft.network.protocol.Packet;
@@ -14,7 +16,6 @@ import net.minecraft.world.entity.EnumItemSlot;
 import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.phys.Vec3D;
 import org.bukkit.craftbukkit.v1_21_R3.CraftEquipmentSlot;
-import org.bukkit.craftbukkit.v1_21_R3.entity.CraftPlayer;
 import org.bukkit.craftbukkit.v1_21_R3.inventory.CraftItemStack;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
@@ -121,7 +122,7 @@ class EntityPacketsBuilder {
     }
 
     private void sendPacket(Player player, Packet<?> packet) {
-        ((CraftPlayer) player).getHandle().f.b(packet);
+        NmsPacketDispatcher.send(player, packet);
     }
 
     private net.minecraft.world.item.ItemStack itemStackToNms(ItemStack itemStack) {

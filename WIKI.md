@@ -16,20 +16,20 @@ This document covers InteractiveHolograms 3.x. It is the canonical reference for
 
 ## Requirements and installation
 
-Use a Bukkit-compatible server version supported by the packaged NMS modules. Display entities require Minecraft 1.19.4 or newer; older servers use the legacy packet renderer and its compatible command set. Packet transport and interaction packet handling are powered by PacketEvents 2.x, which automatically uses an external PacketEvents plugin if present, or falls back to an embedded relocated instance inside the InteractiveHolograms jar. Java 21 is recommended for current Paper releases and is required to build the complete project.
+Use a Bukkit-compatible server version supported by the packaged NMS modules. Display entities require Minecraft 1.19.4 or newer; older servers use the legacy packet renderer and its compatible command set. The external PacketEvents plugin is a hard dependency and owns all outgoing packet transmission and incoming interaction handling. InteractiveHolograms contains no embedded packet injector and refuses to enable when PacketEvents is missing, uninitialized or incompatible. The build targets PacketEvents 2.13.0 and probes public capabilities rather than rejecting newer compatible 2.x development builds such as 2.13.1-SNAPSHOT. Java 21 is recommended for current Paper releases and is required to build the complete project.
 
 1. Stop the server.
-2. Put `InteractiveHolograms-<version>.jar` in `plugins/`.
-3. (Optional) Install `PacketEvents` if external packet management is preferred; otherwise embedded PacketEvents mode will initialize automatically.
+2. Install the current PacketEvents server plugin from its official release page.
+3. Put `InteractiveHolograms-<version>.jar` in `plugins/`.
 4. Remove the old DecentHolograms jar when migrating; do not run both implementations together.
-5. Start the server and review the console.
+5. Start the server and verify that InteractiveHolograms logs `Packet backend mode: EXTERNAL`.
 6. Use `/ih version` and `/ih holograms help`.
 
 The main aliases are `/ih`, `/holograms`, `/hologram`, `/holo` and the migration alias `/dh`.
 
 ## Packet-only architecture
 
-InteractiveHolograms does not call Bukkit world spawn methods for persistent holograms. Each viewer receives spawn, metadata, move and destroy packets via PacketEvents based on world, distance and visibility rules. A clickable hologram receives a virtual hitbox entity ID automatically. Incoming interaction packets are intercepted by PacketEvents listeners, matched quickly, then permission, world, distance and cooldown checks and all actions run on the main server thread. All command attribute modifications (including yaw, pitch, and background settings) update memory state, visual packet state, and YAML storage atomically.
+InteractiveHolograms does not call Bukkit world spawn methods for persistent holograms. Version-specific adapters may construct native packet objects to preserve the complete legacy and modern rendering matrix, but they never write to a Minecraft connection or Netty channel. Every spawn, metadata, equipment, passenger, move and destroy packet is handed to the external PacketEvents `User` sender, and all wrapper packets use the same observable PacketEvents send path. A clickable hologram receives a virtual hitbox entity ID automatically. Incoming interaction packets are intercepted only by the PacketEvents listener, matched quickly, then permission, world, distance and cooldown checks and all actions run on the main server thread.
 
 BetterModel integration uses its location-based `DummyTracker`. ModelEngine uses its non-Bukkit `Dummy`. MythicMobs mobs are never spawned by InteractiveHolograms; their registered IDs are resolved through an installed packet model backend.
 
@@ -320,7 +320,7 @@ Current FancyHolograms releases may migrate YAML into JSON. Import the preserved
 
 Use the command instead of guessing IDs: `/ih holograms model <hologram> <provider> <model-or-mob> [animation]`. Every selectable provider, model/mob and discoverable animation is offered by live tab completion and validated before it is saved.
 
-All integrations are soft dependencies. Missing providers do not prevent the plugin from enabling.
+All integrations except PacketEvents are soft dependencies. Missing optional providers do not prevent the plugin from enabling.
 
 ## Configuration and permissions
 
@@ -353,3 +353,4 @@ ih.command.import
 - If a hologram does not load, inspect the complete exception in the server console and compare the repaired file with its backup.
 - If a custom item shows the fallback material, confirm CraftEngine is loaded and the namespaced item ID exists.
 - If a BetterModel visual is absent, confirm its model ID and resource pack, then check the warning emitted during tracker creation.
+- If the plugin does not enable, confirm the external `packetevents` plugin is installed, enabled first and exposes initialized event/player managers. There is intentionally no fallback packet runtime.

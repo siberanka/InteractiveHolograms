@@ -1,5 +1,7 @@
 package com.siberanka.interactiveholograms.nms.paper_v1_21_R7;
 
+import com.siberanka.interactiveholograms.nms.api.packet.NmsPacketDispatcher;
+
 import com.mojang.datafixers.util.Pair;
 import com.siberanka.interactiveholograms.shared.DecentPosition;
 import net.minecraft.network.protocol.Packet;
@@ -121,7 +123,7 @@ class EntityPacketsBuilder {
     }
 
     private void sendPacket(Player player, Packet<?> packet) {
-        ((CraftPlayer) player).getHandle().connection.send(packet);
+        NmsPacketDispatcher.send(player, packet);
     }
 
     private net.minecraft.world.item.ItemStack itemStackToNms(ItemStack itemStack) {

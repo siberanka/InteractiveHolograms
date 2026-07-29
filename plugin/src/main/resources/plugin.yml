@@ -1,8 +1,8 @@
 main: "com.siberanka.interactiveholograms.plugin.InteractiveHologramsPlugin"
 api-version: 1.13
-softdepend:
+depend:
   - "packetevents"
-  - "PacketEvents"
+softdepend:
   - "PlaceholderAPI"
   - "HeadDatabase"
   - "CraftEngine"

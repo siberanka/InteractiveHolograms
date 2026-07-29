@@ -2,7 +2,6 @@ package com.siberanka.interactiveholograms.nms.api;
 
 import com.siberanka.interactiveholograms.nms.api.display.NmsDisplayRendererFactory;
 import com.siberanka.interactiveholograms.nms.api.renderer.NmsHologramRendererFactory;
-import org.bukkit.entity.Player;
 
 /**
  * This class serves as the main access-point to an NMS implementation.
@@ -27,24 +26,5 @@ public interface NmsAdapter {
     default NmsDisplayRendererFactory getDisplayRendererFactory() {
         return null;
     }
-
-    /**
-     * Register a packet listener for a player.
-     *
-     * <p>A player can only have a single listener registered.</p>
-     *
-     * @param player   The player to register the listener for.
-     * @param listener The listener to register.
-     */
-    void registerPacketListener(Player player, NmsPacketListener listener);
-
-    /**
-     * Unregister a packet listener for a player.
-     *
-     * <p>If there is not registered listener for the given player, nothing will happen.</p>
-     *
-     * @param player The player to unregister the listener for.
-     */
-    void unregisterPacketListener(Player player);
 
 }

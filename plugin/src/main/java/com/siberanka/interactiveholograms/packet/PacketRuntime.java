@@ -1,20 +1,33 @@
 package com.siberanka.interactiveholograms.packet;
 
-import com.siberanka.interactiveholograms.packet.embedded.EmbeddedPacketEventsBackend;
 import com.siberanka.interactiveholograms.packet.external.ExternalPacketEventsBackend;
 import com.siberanka.interactiveholograms.packet.spi.ExternalPacketEventsProbeResult;
 import com.siberanka.interactiveholograms.packet.spi.PacketTransport;
 import org.bukkit.plugin.Plugin;
 
+import java.util.function.Supplier;
+
 public class PacketRuntime {
 
     private final Plugin plugin;
+    private final Supplier<ExternalPacketEventsProbeResult> probe;
+    private final Supplier<PacketTransport> externalTransportFactory;
     private PacketTransport transport;
     private PacketRuntimeState state = PacketRuntimeState.NEW;
     private ExternalPacketEventsProbeResult lastProbeResult;
 
     public PacketRuntime(Plugin plugin) {
+        this(plugin, ExternalPacketEventsProbe::probe, ExternalPacketEventsBackend::new);
+    }
+
+    PacketRuntime(
+            Plugin plugin,
+            Supplier<ExternalPacketEventsProbeResult> probe,
+            Supplier<PacketTransport> externalTransportFactory
+    ) {
         this.plugin = plugin;
+        this.probe = probe;
+        this.externalTransportFactory = externalTransportFactory;
     }
 
     public synchronized void onLoad() {
@@ -23,51 +36,49 @@ public class PacketRuntime {
         }
 
         try {
-            ExternalPacketEventsProbeResult probe = ExternalPacketEventsProbe.probe();
-            this.lastProbeResult = probe;
+            ExternalPacketEventsProbeResult probeResult = probe.get();
+            this.lastProbeResult = probeResult;
 
-            if (probe.isAbsent()) {
-                this.transport = new EmbeddedPacketEventsBackend(plugin);
-                transport.onLoad();
-                this.state = PacketRuntimeState.RUNNING_EMBEDDED;
-                logInfo("Packet backend mode: EMBEDDED (relocated PacketEvents)");
-            } else if (probe.isReady()) {
-                this.transport = new ExternalPacketEventsBackend();
+            if (probeResult.isAbsent()) {
+                this.state = PacketRuntimeState.FAILED_EXTERNAL_MISSING;
+                logSevere("Required PacketEvents plugin is not installed. InteractiveHolograms cannot run without the external PacketEvents plugin.");
+            } else if (probeResult.isReady()) {
+                this.transport = externalTransportFactory.get();
                 transport.onLoad();
                 this.state = PacketRuntimeState.RUNNING_EXTERNAL;
-                logInfo("Packet backend mode: EXTERNAL (PacketEvents " + probe.getPluginVersion() + ")");
-            } else if (probe.isWaiting()) {
+                logInfo("Packet backend mode: EXTERNAL (PacketEvents " + probeResult.getPluginVersion() + ")");
+            } else if (probeResult.isWaiting()) {
                 this.state = PacketRuntimeState.WAITING_FOR_EXTERNAL_ENABLE;
-                logInfo("Detected external PacketEvents " + probe.getPluginVersion() + ", but API is not ready during onLoad: " + probe.getReason() + ". Deferring backend startup. Embedded fallback is suppressed.");
+                logInfo("Detected external PacketEvents " + probeResult.getPluginVersion() + ", but API is not ready during onLoad: " + probeResult.getReason() + ". Deferring backend startup.");
             } else {
-                handleProbeFailure(probe);
+                handleProbeFailure(probeResult);
             }
         } catch (Throwable t) {
-            this.state = PacketRuntimeState.FAILED_EMBEDDED;
+            this.state = PacketRuntimeState.FAILED_EXTERNAL_STARTUP;
             logSevere("Unexpected failure during PacketRuntime onLoad: " + t.getMessage(), t);
         }
     }
 
     public synchronized void onEnable() {
         if (state == PacketRuntimeState.WAITING_FOR_EXTERNAL_ENABLE || state == PacketRuntimeState.EXTERNAL_DETECTED) {
-            ExternalPacketEventsProbeResult probe = ExternalPacketEventsProbe.probe();
-            this.lastProbeResult = probe;
+            ExternalPacketEventsProbeResult probeResult = probe.get();
+            this.lastProbeResult = probeResult;
 
-            if (probe.isReady()) {
+            if (probeResult.isReady()) {
                 try {
-                    this.transport = new ExternalPacketEventsBackend();
+                    this.transport = externalTransportFactory.get();
                     transport.onLoad();
                     transport.onEnable();
                     this.state = PacketRuntimeState.RUNNING_EXTERNAL;
-                    logInfo("Packet backend mode: EXTERNAL (PacketEvents " + probe.getPluginVersion() + ")");
+                    logInfo("Packet backend mode: EXTERNAL (PacketEvents " + probeResult.getPluginVersion() + ")");
                 } catch (Throwable t) {
                     this.state = PacketRuntimeState.FAILED_EXTERNAL_STARTUP;
                     logSevere("Failed to start external PacketEvents backend: " + t.getMessage(), t);
                 }
-            } else if (probe.isWaiting()) {
-                logInfo("External PacketEvents plugin is still loading/enabling: " + probe.getReason() + ". Remaining in WAITING_FOR_EXTERNAL_ENABLE state.");
+            } else if (probeResult.isWaiting()) {
+                logInfo("External PacketEvents plugin is still loading/enabling: " + probeResult.getReason() + ". Remaining in WAITING_FOR_EXTERNAL_ENABLE state.");
             } else {
-                handleProbeFailure(probe);
+                handleProbeFailure(probeResult);
             }
             return;
         }
@@ -81,41 +92,10 @@ public class PacketRuntime {
             try {
                 transport.onEnable();
             } catch (Throwable t) {
-                this.state = PacketRuntimeState.FAILED_EMBEDDED;
+                this.state = PacketRuntimeState.FAILED_EXTERNAL_STARTUP;
                 logSevere("Failed to enable PacketEvents transport: " + t.getMessage(), t);
             }
         }
-    }
-
-    public synchronized boolean tryEnableExternalFromPluginEnableEvent(String enabledPluginName) {
-        if (state != PacketRuntimeState.WAITING_FOR_EXTERNAL_ENABLE && state != PacketRuntimeState.EXTERNAL_DETECTED) {
-            return false;
-        }
-
-        if (enabledPluginName == null || (!enabledPluginName.equalsIgnoreCase("packetevents") && !enabledPluginName.equalsIgnoreCase("PacketEvents"))) {
-            return false;
-        }
-
-        ExternalPacketEventsProbeResult probe = ExternalPacketEventsProbe.probe();
-        this.lastProbeResult = probe;
-
-        if (probe.isReady()) {
-            try {
-                this.transport = new ExternalPacketEventsBackend();
-                transport.onLoad();
-                transport.onEnable();
-                this.state = PacketRuntimeState.RUNNING_EXTERNAL;
-                logInfo("Packet backend mode successfully started via PluginEnableEvent: EXTERNAL (PacketEvents " + probe.getPluginVersion() + ")");
-                return true;
-            } catch (Throwable t) {
-                this.state = PacketRuntimeState.FAILED_EXTERNAL_STARTUP;
-                logSevere("Failed to start external PacketEvents backend from PluginEnableEvent: " + t.getMessage(), t);
-            }
-        } else {
-            handleProbeFailure(probe);
-        }
-
-        return false;
     }
 
     public synchronized void onDisable() {
@@ -157,7 +137,7 @@ public class PacketRuntime {
                 logSevere("External PacketEvents probe failed: " + probe.getReason());
                 break;
         }
-        logSevere("Failing closed to prevent dual-injector conflicts. Embedded fallback was suppressed because external PacketEvents plugin is installed.");
+        logSevere("Failing closed: InteractiveHolograms requires a compatible, initialized external PacketEvents plugin and has no embedded fallback.");
     }
 
     public PacketTransport getTransport() {

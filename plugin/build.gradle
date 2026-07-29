@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.shadow)
 }
 
-version = "3.4.4"
+version = "3.4.5"
 description = "A packet-only, interactive hologram engine with safe YAML migration and advanced display controls."
 
 repositories {
@@ -23,7 +23,6 @@ dependencies {
     implementation project(":platform-api")
     implementation project(":packet-spi")
     implementation project(":packet-external")
-    implementation project(path: ":packet-embedded", configuration: "embeddedShadow")
     implementation project(":nms")
     implementation project(":nms:nms-common")
 
@@ -68,7 +67,7 @@ jar {
 }
 
 shadowJar {
-    archiveFileName.set("InteractiveHolograms-3.4.4.jar")
+    archiveFileName.set("InteractiveHolograms-3.4.5.jar")
 
     relocate "de.tr7zw.changeme.nbtapi", "com.siberanka.interactiveholograms.libs.nbtapi"
     relocate "com.cryptomorin.xseries", "com.siberanka.interactiveholograms.libs.xseries"
@@ -164,9 +163,7 @@ tasks.register("verifyPacketEventsBackends") {
             throw new GradleException("ShadowJar file not found: " + jarFile)
         }
         def requiredEntries = [
-            "com/siberanka/interactiveholograms/packet/external/ExternalPacketEventsBackend.class",
-            "com/siberanka/interactiveholograms/packet/embedded/EmbeddedPacketEventsBackend.class",
-            "com/siberanka/interactiveholograms/embedded/packetevents/PacketEvents.class"
+            "com/siberanka/interactiveholograms/packet/external/ExternalPacketEventsBackend.class"
         ]
 
         def zipFile = new java.util.zip.ZipFile(jarFile)
@@ -184,7 +181,7 @@ tasks.register("verifyPacketEventsBackends") {
         if (!missing.isEmpty()) {
             throw new GradleException("Verification failed! Missing required PacketEvents classes: " + missing)
         }
-        logger.lifecycle("Verification SUCCESS: PacketEvents external, embedded, and relocated backends are verified in " + jarFile.name)
+        logger.lifecycle("Verification SUCCESS: External PacketEvents backend is present in " + jarFile.name)
     }
 }
 
@@ -202,6 +199,9 @@ tasks.register("verifyNoUnrelocatedPacketEventsClasses") {
                 if ((name.startsWith("com/github/retrooper/packetevents/") || name.startsWith("io/github/retrooper/packetevents/")) && name.endsWith(".class")) {
                     forbidden.add(name)
                 }
+                if (name.startsWith("com/com" + "phenix/") && name.endsWith(".class")) {
+                    forbidden.add(name)
+                }
             }
         } finally {
             zipFile.close()
@@ -214,6 +214,98 @@ tasks.register("verifyNoUnrelocatedPacketEventsClasses") {
     }
 }
 
+tasks.register("verifyNoEmbeddedPacketEventsBackend") {
+    dependsOn shadowJar
+    doLast {
+        def jarFile = shadowJar.archiveFile.get().asFile
+        def zipFile = new java.util.zip.ZipFile(jarFile)
+        def forbidden = []
+        try {
+            def entries = zipFile.entries()
+            while (entries.hasMoreElements()) {
+                def name = entries.nextElement().name
+                if (name.contains("/packet/embedded/")
+                        || name.contains("/embedded/packetevents/")
+                        || name.endsWith("/EmbeddedPacketEventsBackend.class")) {
+                    forbidden.add(name)
+                }
+            }
+        } finally {
+            zipFile.close()
+        }
+
+        if (!forbidden.isEmpty()) {
+            throw new GradleException("Verification FAILED! Embedded PacketEvents backend entries found: " + forbidden)
+        }
+        logger.lifecycle("Verification SUCCESS: No embedded PacketEvents backend is present.")
+    }
+}
+
+tasks.register("verifyPacketEventsOnlySources") {
+    doLast {
+        def builders = fileTree("$rootDir/nms") {
+            include "**/EntityPacketsBuilder.java"
+        }.files
+        if (builders.size() != 36) {
+            throw new GradleException("Expected 36 NMS packet builders, found " + builders.size())
+        }
+
+        def missingDispatcher = []
+        def forbiddenSends = []
+        builders.each { source ->
+            def text = source.getText("UTF-8")
+            if (!text.contains("NmsPacketDispatcher.send(player, packet)")) {
+                missingDispatcher.add(source)
+            }
+            [
+                "playerConnection.sendPacket(",
+                ".connection.send(",
+                ".sendPacket(packet)",
+                ".send(packet)"
+            ].each { token ->
+                if (text.contains(token)) {
+                    forbiddenSends.add(source.toString() + " -> " + token)
+                }
+            }
+        }
+
+        def inboundHandlers = fileTree("$rootDir/nms") {
+            include "**/InboundPacketHandler.java"
+        }.files
+        def forbiddenApiReferences = []
+        fileTree(rootDir) {
+            include "**/*.java", "**/*.gradle", "**/plugin.yml"
+            exclude "**/build/**", "**/.gradle/**", "**/.git/**"
+        }.each { source ->
+            def text = source.getText("UTF-8")
+            [
+                "sendPacket" + "Silently(",
+                "NmsPacket" + "Listener"
+            ].each { token ->
+                if (text.contains(token)) {
+                    forbiddenApiReferences.add(source.toString() + " -> " + token)
+                }
+            }
+        }
+
+        if (!missingDispatcher.isEmpty()) {
+            throw new GradleException("Packet builders missing PacketEvents dispatcher: " + missingDispatcher)
+        }
+        if (!forbiddenSends.isEmpty()) {
+            throw new GradleException("Direct packet sends remain: " + forbiddenSends)
+        }
+        if (!inboundHandlers.isEmpty()) {
+            throw new GradleException("Private inbound packet handlers remain: " + inboundHandlers)
+        }
+        if (!forbiddenApiReferences.isEmpty()) {
+            throw new GradleException("Forbidden packet API references remain: " + forbiddenApiReferences)
+        }
+        logger.lifecycle("Verification SUCCESS: all 36 NMS builders dispatch only through PacketEvents and no private injector/API remains.")
+    }
+}
+
 check.dependsOn verifyNmsAdaptersInShadowJar
 check.dependsOn verifyPacketEventsBackends
 check.dependsOn verifyNoUnrelocatedPacketEventsClasses
+check.dependsOn verifyNoEmbeddedPacketEventsBackend
+check.dependsOn verifyPacketEventsOnlySources

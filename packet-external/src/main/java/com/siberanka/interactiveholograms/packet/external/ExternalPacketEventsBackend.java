@@ -35,6 +35,7 @@ import com.siberanka.interactiveholograms.packet.spi.command.SpawnFakeEntityComm
 import com.siberanka.interactiveholograms.packet.spi.command.TeleportFakeEntityCommand;
 import com.siberanka.interactiveholograms.packet.spi.interaction.InteractionEvent;
 import com.siberanka.interactiveholograms.packet.spi.interaction.InteractionPacketHandler;
+import com.siberanka.interactiveholograms.nms.api.packet.NmsPacketDispatcher;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
@@ -45,6 +46,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class ExternalPacketEventsBackend implements PacketTransport {
 
     private final List<InteractionPacketHandler> handlers = new CopyOnWriteArrayList<>();
+    private final NmsPacketDispatcher.Sender nativePacketSender = this::sendNativePacket;
     private PacketListenerAbstract listener;
 
     public static boolean checkCapabilities() {
@@ -66,56 +68,77 @@ public class ExternalPacketEventsBackend implements PacketTransport {
 
     @Override
     public void onEnable() {
-        this.listener = new PacketListenerAbstract(PacketListenerPriority.NORMAL) {
-            @Override
-            public void onPacketReceive(PacketReceiveEvent event) {
-                if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
-                    WrapperPlayClientInteractEntity wrapper = new WrapperPlayClientInteractEntity(event);
-                    Player player = (Player) event.getPlayer();
-                    if (player == null) return;
+        if (!checkCapabilities()) {
+            throw new IllegalStateException("External PacketEvents API is not loaded, initialized, or missing required managers.");
+        }
+        NmsPacketDispatcher.install(nativePacketSender);
+        try {
+            this.listener = new PacketListenerAbstract(PacketListenerPriority.NORMAL) {
+                @Override
+                public void onPacketReceive(PacketReceiveEvent event) {
+                    if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
+                        WrapperPlayClientInteractEntity wrapper = new WrapperPlayClientInteractEntity(event);
+                        Object eventPlayer = event.getPlayer();
+                        if (!(eventPlayer instanceof Player)) return;
+                        Player player = (Player) eventPlayer;
 
-                    int entityId = wrapper.getEntityId();
-                    WrapperPlayClientInteractEntity.InteractAction interactAction = wrapper.getAction();
+                        int entityId = wrapper.getEntityId();
+                        WrapperPlayClientInteractEntity.InteractAction interactAction = wrapper.getAction();
 
-                    InteractionEvent.ClickType clickType;
-                    InteractionEvent.Hand hand = InteractionEvent.Hand.MAIN_HAND;
+                        InteractionEvent.ClickType clickType;
+                        InteractionEvent.Hand hand = InteractionEvent.Hand.MAIN_HAND;
 
-                    if (interactAction == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                        clickType = InteractionEvent.ClickType.ATTACK;
-                    } else if (interactAction == WrapperPlayClientInteractEntity.InteractAction.INTERACT) {
-                        clickType = InteractionEvent.ClickType.INTERACT;
-                        if (wrapper.getHand() == InteractionHand.OFF_HAND) {
-                            hand = InteractionEvent.Hand.OFF_HAND;
+                        if (interactAction == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                            clickType = InteractionEvent.ClickType.ATTACK;
+                        } else if (interactAction == WrapperPlayClientInteractEntity.InteractAction.INTERACT) {
+                            clickType = InteractionEvent.ClickType.INTERACT;
+                            if (wrapper.getHand() == InteractionHand.OFF_HAND) {
+                                hand = InteractionEvent.Hand.OFF_HAND;
+                            }
+                        } else if (interactAction == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
+                            clickType = InteractionEvent.ClickType.INTERACT_AT;
+                            if (wrapper.getHand() == InteractionHand.OFF_HAND) {
+                                hand = InteractionEvent.Hand.OFF_HAND;
+                            }
+                        } else {
+                            return;
                         }
-                    } else if (interactAction == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
-                        clickType = InteractionEvent.ClickType.INTERACT_AT;
-                        if (wrapper.getHand() == InteractionHand.OFF_HAND) {
-                            hand = InteractionEvent.Hand.OFF_HAND;
-                        }
-                    } else {
-                        return;
-                    }
 
-                    boolean sneaking = wrapper.isSneaking().orElse(false);
+                        boolean sneaking = wrapper.isSneaking().orElse(false);
 
-                    InteractionEvent interactionEvent = new InteractionEvent(player, entityId, clickType, hand, sneaking);
-                    for (InteractionPacketHandler handler : handlers) {
-                        if (handler.onInteraction(interactionEvent)) {
-                            event.setCancelled(true);
-                            break;
+                        InteractionEvent interactionEvent = new InteractionEvent(player, entityId, clickType, hand, sneaking);
+                        for (InteractionPacketHandler handler : handlers) {
+                            if (handler.onInteraction(interactionEvent)) {
+                                event.setCancelled(true);
+                                break;
+                            }
                         }
                     }
                 }
+            };
+            PacketEvents.getAPI().getEventManager().registerListener(listener);
+        } catch (Throwable failure) {
+            listener = null;
+            NmsPacketDispatcher.uninstall(nativePacketSender);
+            if (failure instanceof RuntimeException) {
+                throw (RuntimeException) failure;
             }
-        };
-        PacketEvents.getAPI().getEventManager().registerListener(listener);
+            if (failure instanceof Error) {
+                throw (Error) failure;
+            }
+            throw new IllegalStateException("Failed to register PacketEvents interaction listener.", failure);
+        }
     }
 
     @Override
     public void onDisable() {
-        if (listener != null && PacketEvents.getAPI() != null && PacketEvents.getAPI().getEventManager() != null) {
-            PacketEvents.getAPI().getEventManager().unregisterListener(listener);
-            listener = null;
+        try {
+            if (listener != null && PacketEvents.getAPI() != null && PacketEvents.getAPI().getEventManager() != null) {
+                PacketEvents.getAPI().getEventManager().unregisterListener(listener);
+                listener = null;
+            }
+        } finally {
+            NmsPacketDispatcher.uninstall(nativePacketSender);
         }
         handlers.clear();
     }
@@ -164,7 +187,7 @@ public class ExternalPacketEventsBackend implements PacketTransport {
 
             com.github.retrooper.packetevents.wrapper.PacketWrapper<?> wrapper = buildWrapper(command);
             if (wrapper != null) {
-                user.sendPacketSilently(wrapper);
+                user.sendPacket(wrapper);
             }
         }
 
@@ -177,7 +200,7 @@ public class ExternalPacketEventsBackend implements PacketTransport {
             for (PacketCommand cmd : batch.getCommands()) {
                 com.github.retrooper.packetevents.wrapper.PacketWrapper<?> wrapper = buildWrapper(cmd);
                 if (wrapper != null) {
-                    user.sendPacketSilently(wrapper);
+                    user.sendPacket(wrapper);
                 }
             }
         }
@@ -265,5 +288,16 @@ public class ExternalPacketEventsBackend implements PacketTransport {
                 default: return EntityDataTypes.BYTE;
             }
         }
+    }
+
+    private void sendNativePacket(Player player, Object packet) {
+        if (player == null || packet == null || !player.isOnline()) {
+            return;
+        }
+        User user = PacketEvents.getAPI().getPlayerManager().getUser(player);
+        if (user == null) {
+            return;
+        }
+        user.sendPacket(packet);
     }
 }

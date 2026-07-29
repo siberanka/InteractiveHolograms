@@ -9,7 +9,7 @@ InteractiveHolograms is a packet-only hologram engine for Bukkit-compatible Mine
 ## Highlights
 
 - Packet-only rendering and PacketEvents-driven interaction hitboxes covering clickable holograms
-- Centralized PacketEvents 2.x backend supporting both external PacketEvents plugin and embedded relocated fallback
+- External PacketEvents-only transport for every outgoing packet and every interaction packet
 - Viewer-specific multi-page text holograms with per-line spacing and per-page actions
 - Text, item and block display controls: billboard, rotation, scale, translation, light, shadow, background, opacity and alignment
 - Per-hologram visibility, permission, distance, persistence and update settings
@@ -34,11 +34,12 @@ The generated `hologram-example.yml`, `config.yml` and `attribute-defaults.yml` 
 ## Quick start
 
 1. Download the latest jar from [GitHub Releases](https://github.com/siberanka/InteractiveHolograms/releases/latest).
-2. Put it in the server's `plugins` directory and restart the server.
-3. Create a hologram: `/ih holograms create TEXT welcome Welcome to the server!`
-4. Add an interaction: `/ih holograms action welcome add RIGHT MESSAGE:<green>Hello!`
-5. Edit display properties: `/ih holograms attribute welcome billboard FIXED`
-6. Select an installed custom model: `/ih holograms model welcome BETTERMODEL <tab>`
+2. Install [PacketEvents](https://github.com/retrooper/packetevents/releases/latest) 2.13.0 or a compatible newer/dev 2.x build.
+3. Put both jars in the server's `plugins` directory and restart the server. InteractiveHolograms deliberately refuses to enable if PacketEvents is absent or incompatible.
+4. Create a hologram: `/ih holograms create TEXT welcome Welcome to the server!`
+5. Add an interaction: `/ih holograms action welcome add RIGHT MESSAGE:<green>Hello!`
+6. Edit display properties: `/ih holograms attribute welcome billboard FIXED`
+7. Select an installed custom model: `/ih holograms model welcome BETTERMODEL <tab>`
 
 Import an existing installation with `/ih import <source> [relative-path] [--overwrite]`. Source names and their default paths are available through tab completion.
 
@@ -68,7 +69,7 @@ dependencies {
 }
 ```
 
-Replace `VERSION` with a published tag such as `v3.4.0`.
+Replace `VERSION` with a published tag such as `v3.4.5`.
 
 ## Contributing and security
 

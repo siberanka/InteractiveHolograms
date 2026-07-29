@@ -1,5 +1,6 @@
 dependencies {
     compileOnly project(":packet-spi")
+    compileOnly project(":nms:nms-common")
     compileOnly(libs.spigot)
     compileOnly(libs.packetevents.spigot)
     compileOnly(libs.adventure.minimessage)
